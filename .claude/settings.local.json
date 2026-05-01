@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(cp -r /home/eric/code/metacurrency/holochain/emergence/src-tauri/icons/* /home/eric/code/metacurrency/holochain/tempo/src-tauri/icons/)",
+      "Bash(cp /home/eric/code/metacurrency/holochain/emergence/ui/public/favicon-16x16.png /home/eric/code/metacurrency/holochain/emergence/ui/public/favicon-32x32.png /home/eric/code/metacurrency/holochain/emergence/ui/public/favicon.ico /home/eric/code/metacurrency/holochain/emergence/ui/public/apple-touch-icon.png /home/eric/code/metacurrency/holochain/emergence/ui/public/site.webmanifest /home/eric/code/metacurrency/holochain/tempo/ui/public/)",
+      "Bash(npm view *)",
+      "Bash(npm --version)",
+      "Bash(RUSTFLAGS='--cfg getrandom_backend=\"custom\"' cargo check --workspace --target wasm32-unknown-unknown --release)",
+      "Bash(pkill -f 'vite')",
+      "Bash(pkill -f 'kitsune2-bootstrap')",
+      "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); print\\('type:', d.get\\('type', '<unset>'\\)\\)\")",
+      "Read(//home/eric/**)",
+      "Bash(node -e \"process.chdir\\('/home/eric/code/metacurrency/holochain/tempo'\\); const tsn = require\\('ts-node'\\); const cfg = tsn.create\\({ projectSearchDir: process.cwd\\(\\) }\\).config; console.log\\('module:', cfg.options.module, 'target:', cfg.options.target, 'configFile:', cfg.config?.config?._configFileName || '\\(default\\)'\\);\")",
+      "Bash(env)"
+    ],
+    "additionalDirectories": [
+      "/home/eric/code/metacurrency/holochain/emergence/we_dev"
+    ]
+  }
+}

@@ -1,0 +1,7 @@
+---
+manifest_version: "0"
+name: tempo
+ui:
+  path: "../ui/dist.zip"
+happ:
+  path: "./tempo.happ"

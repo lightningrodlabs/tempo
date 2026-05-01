@@ -1,0 +1,17 @@
+---
+manifest_version: "0"
+name: tempo
+description: ~
+roles:
+  - name: tempo
+    provisioning:
+      strategy: create
+      deferred: false
+    dna:
+      path: "../dnas/tempo/workdir/tempo.dna"
+      modifiers:
+        network_seed: ~
+        properties: ~
+        quantum_time: ~
+      version: ~
+      clone_limit: 5000

@@ -1,0 +1,21 @@
+---
+manifest_version: "0"
+name: tempo
+integrity:
+  network_seed: ~
+  properties: ~
+  zomes:
+    - name: profiles_integrity
+      path: ../../../target/wasm32-unknown-unknown/release/profiles_integrity.wasm
+    - name: tempo_integrity
+      path: ../../../target/wasm32-unknown-unknown/release/tempo_integrity.wasm
+coordinator:
+  zomes:
+    - name: profiles
+      path: ../../../target/wasm32-unknown-unknown/release/profiles.wasm
+      dependencies:
+        - name: profiles_integrity
+    - name: tempo
+      path: ../../../target/wasm32-unknown-unknown/release/tempo.wasm
+      dependencies:
+        - name: tempo_integrity
