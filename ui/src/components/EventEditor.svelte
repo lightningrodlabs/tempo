@@ -17,6 +17,7 @@
   import '@shoelace-style/shoelace/dist/components/switch/switch.js';
   import '@shoelace-style/shoelace/dist/components/select/select.js';
   import '@shoelace-style/shoelace/dist/components/option/option.js';
+  import { encodeHashToBase64 } from '@holochain/client';
   import type { CalendarStore } from '../store/calendar-store';
   import { parseEvent, serializeEvent } from '../event/model';
   import { externalFrom, externalText, remindersFrom, remindersText, tagsFrom, toggleAllDay } from '../event/draft';
@@ -69,6 +70,11 @@
   $: item = draft.mode === 'edit' ? currentItem($items, draft.item) : undefined;
   $: provisional = !!item?.provisional;
   $: readOnly = !!item && (provisional || !mayEdit(item.record, group.client.myPubKey));
+  /** Only the organizer (the creator of the record) can change the rule of an existing event. */
+  $: organizer = !!item && encodeHashToBase64(item.record.creator) === encodeHashToBase64(group.client.myPubKey);
+  $: ruleChangeable = draft.mode === 'new' || (organizer && !readOnly);
+  /** Whether a save must replace the record, because the rule of a record never changes. */
+  $: ruleChanged = !!item && edit !== item.record.edit;
   $: external = externalFrom(externalInput);
   $: candidate = {
     ...event,
@@ -116,7 +122,19 @@
     saving = false;
   }
 
+  /** Writes the event as a new record with the new rule. A series keeps all its occurrences. */
+  function replaceWithRule() {
+    if (draft.mode !== 'edit') return;
+    const base = item!;
+    const content = repeating ? planEdit(draft.series, draft.occurrence, 'all', withRule).update! : single(withRule);
+    run(() => group.replace(base, content, { edit, people }));
+  }
+
   function save() {
+    if (ruleChanged) {
+      replaceWithRule();
+      return;
+    }
     if (repeating) {
       asking = 'edit';
       return;
@@ -213,7 +231,7 @@
         showMembers={!readOnly} label={draft.mode === 'edit' ? 'Change participants' : 'Participants'} />
     {/key}
 
-    {#if draft.mode === 'new'}
+    {#if ruleChangeable}
       <sl-select label="Who can change this" value={edit} hoist on:sl-change={setEdit}>
         {#each RULES as [rule, label]}
           <sl-option value={rule}>{label}</sl-option>

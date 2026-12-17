@@ -71,3 +71,24 @@ describe('serializeEvent', () => {
     expect(out.tz).toBeUndefined();
   });
 });
+
+describe('identity fields', () => {
+  it('uid and replaces survive serialize and parse', () => {
+    const e = parseEvent(serializeEvent({ ...timed, uid: 'abc-123', replaces: 'uhCkkroot' }));
+    expect(e?.uid).toBe('abc-123');
+    expect(e?.replaces).toBe('uhCkkroot');
+  });
+
+  it('a known uid and replaces are cleared when the new content leaves them out', () => {
+    const json = serializeEvent({ ...timed }, JSON.stringify({ ...timed, uid: 'abc', replaces: 'r' }));
+    expect(JSON.parse(json).uid).toBeUndefined();
+    expect(JSON.parse(json).replaces).toBeUndefined();
+  });
+
+  it('a number in uid or replaces is dropped', () => {
+    const e = parseEvent(JSON.stringify({ ...timed, uid: 5, replaces: 7 }));
+    expect(e).toBeDefined();
+    expect(e!.uid).toBeUndefined();
+    expect(e!.replaces).toBeUndefined();
+  });
+});

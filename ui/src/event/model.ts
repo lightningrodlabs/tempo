@@ -30,6 +30,10 @@ export interface EventContent {
   everyone?: boolean;
   /** The root (base64) of the series this one was split from by an edit of this and following. */
   splitFrom?: string;
+  /** A stable key for matching outside Tempo (iCal UID, link context). No code finds a record by it. */
+  uid?: string;
+  /** The root (base64) of the record this one replaces. Its successor bucket links to this record. */
+  replaces?: string;
   [key: string]: unknown;
 }
 
@@ -61,6 +65,8 @@ function dropBadFields(e: Record<string, unknown>): void {
     reminders: (x) => Array.isArray(x) && x.every((m) => typeof m === 'number' && Number.isFinite(m)),
     everyone: (x) => typeof x === 'boolean',
     splitFrom: (x) => typeof x === 'string',
+    uid: (x) => typeof x === 'string',
+    replaces: (x) => typeof x === 'string',
   };
   for (const [field, check] of Object.entries(ok)) {
     if (field in e && !check(e[field])) delete e[field];
@@ -88,6 +94,7 @@ export function parseEvent(json: string): EventContent | undefined {
 const KNOWN = new Set([
   'v', 'title', 'description', 'location', 'tags', 'allDay', 'start', 'end', 'tz',
   'rrule', 'exdates', 'overrides', 'external', 'reminders', 'everyone', 'splitFrom',
+  'uid', 'replaces',
 ]);
 
 /**

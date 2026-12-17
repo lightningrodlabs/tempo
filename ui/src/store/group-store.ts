@@ -1,11 +1,12 @@
-import { encodeHashToBase64, type AgentPubKey } from '@holochain/client';
+import { decodeHashFromBase64, encodeHashToBase64, type AgentPubKey } from '@holochain/client';
 import { get, writable, type Readable, type Writable } from 'svelte/store';
 import type { EditRule, Item, TempoClient } from '../tempo/client';
 import { parseEvent, serializeEvent, type EventContent } from '../event/model';
 import { bucketsFor } from '../event/time';
 import { isRepeating } from '../event/repeat';
 import type { Plan } from '../event/scope';
-import { responsesOf, rootsOf, type Status } from '../event/response';
+import { answerRoot, responsesOf, type Status } from '../event/response';
+import { followForward, successorBucket } from '../event/forward';
 import type { ActionHash } from '@holochain/client';
 import { covers } from './revision';
 import { coalesce, SIGNAL_GAP_MS } from './sync';
@@ -219,13 +220,15 @@ export class GroupStore {
     }
   }
 
-  async createEvent(e: EventContent, opts: { edit?: EditRule; people?: AgentPubKey[] } = {}): Promise<Item> {
+  /** Creates an event with `e.uid`, or a new uid. `buckets` are extra buckets to link it into. */
+  async createEvent(e: EventContent, opts: { edit?: EditRule; people?: AgentPubKey[]; buckets?: string[] } = {}): Promise<Item> {
+    const content: EventContent = { ...e, uid: e.uid ?? crypto.randomUUID() };
     const item = await this.client.createRecord({
       kind: KIND,
       edit: opts.edit ?? 'Anyone',
       people: opts.people ?? [],
-      content: serializeEvent(e),
-      buckets: [...eventBuckets(e), ...(e.everyone ? [] : invited(opts.people ?? []))],
+      content: serializeEvent(content),
+      buckets: [...eventBuckets(e), ...(e.everyone ? [] : invited(opts.people ?? [])), ...(opts.buckets ?? [])],
       related_to: [],
     });
     this.wrote(item);
@@ -234,15 +237,17 @@ export class GroupStore {
     return item;
   }
 
+  /** Updates the event. The uid and `replaces` of the record stay when `e` leaves them out. */
   async updateEvent(item: Item, e: EventContent, people: AgentPubKey[] = item.record.people): Promise<Item> {
     const old = parseEvent(item.record.content);
+    const identity = { uid: e.uid ?? old?.uid, replaces: e.replaces ?? old?.replaces };
     const have = new Set([...(old ? eventBuckets(old) : []), ...(old?.everyone ? [] : invited(item.record.people))]);
     const want = [...eventBuckets(e), ...(e.everyone ? [] : invited(people))];
     const updated = await this.client.updateRecord({
       root: item.root,
       previous: item.latest,
       people,
-      content: serializeEvent(e, item.record.content),
+      content: serializeEvent({ ...e, ...identity }, item.record.content),
       add_buckets: want.filter((b) => !have.has(b)),
     });
     this.wrote(updated);
@@ -272,10 +277,52 @@ export class GroupStore {
       if (plan.update) await this.updateEvent(item, plan.update, people);
       if (plan.create) {
         // The new series keeps the root of the first series, so answers to it still count.
-        const splitFrom = plan.create.splitFrom ?? rootsOf(item)[1] ?? encodeHashToBase64(item.root);
-        await this.createEvent({ ...plan.create, splitFrom }, { edit: item.record.edit, people });
+        const root = encodeHashToBase64(item.root);
+        const splitFrom = plan.create.splitFrom ?? answerRoot(item);
+        await this.createEvent(
+          { ...plan.create, splitFrom, uid: crypto.randomUUID(), replaces: root },
+          { edit: item.record.edit, people, buckets: [successorBucket(root)] },
+        );
       }
     });
+  }
+
+  /**
+   * Replaces `item` with a new record that has `e`, the edit rule and the people of `opts`. A
+   * record's rule never changes, so a new rule needs a new record. The new record keeps the
+   * uid, counts the answers to the old one and links from the old root's successor bucket.
+   * Then the old record is deleted. The writes signal together.
+   */
+  replace(item: Item, e: EventContent, opts: { edit: EditRule; people: AgentPubKey[] }): Promise<Item> {
+    return this.batch(async () => {
+      const root = encodeHashToBase64(item.root);
+      const uid = parseEvent(item.record.content)?.uid ?? e.uid;
+      const next = await this.createEvent(
+        { ...e, uid, replaces: root, splitFrom: answerRoot(item) },
+        { edit: opts.edit, people: opts.people, buckets: [successorBucket(root)] },
+      );
+      await this.deleteEvent(item);
+      return next;
+    });
+  }
+
+  /**
+   * The root that a link to `root` should open now, for `occurrence` if given. Follows the
+   * successor buckets with local reads.
+   */
+  async current(root: ActionHash, occurrence?: string): Promise<ActionHash> {
+    const deleted = async (r: string) => {
+      const known = this.resolved.get(r);
+      if (known) return known.deleted;
+      return !!(await this.client.getItem(decodeHashFromBase64(r)))?.deleted;
+    };
+    const found = await followForward(
+      encodeHashToBase64(root),
+      (r) => this.client.getBucket(successorBucket(r)),
+      occurrence,
+      deleted,
+    );
+    return decodeHashFromBase64(found);
   }
 
   /** Loads the responses to the event `root`. */

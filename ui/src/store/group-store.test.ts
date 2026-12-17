@@ -224,6 +224,78 @@ describe('GroupStore', () => {
     expect(JSON.parse(fake.created[2].content).splitFrom).toBe(b64(item.root));
   });
 
+  it('create gives the event a uid, or keeps the one it has', async () => {
+    const { fake, g } = store();
+    await g.createEvent(ev('a'));
+    await g.createEvent({ ...ev('b'), uid: 'given' });
+    expect(typeof JSON.parse(fake.created[0].content).uid).toBe('string');
+    expect(JSON.parse(fake.created[1].content).uid).toBe('given');
+  });
+
+  it('update keeps the uid and replaces when the new content leaves them out', async () => {
+    const { fake, g } = store();
+    const item = await g.createEvent({ ...ev('a'), uid: 'u1', replaces: 'r1' });
+    await g.updateEvent(item, ev('b'));
+    expect(JSON.parse(fake.updated[0].content)).toMatchObject({ uid: 'u1', replaces: 'r1', title: 'b' });
+  });
+
+  it('a split series gets replaces, a new uid and the successor bucket', async () => {
+    const { fake, g } = store();
+    const item = await g.createEvent({ ...ev('Standup'), rrule: 'FREQ=DAILY' });
+    const uid = JSON.parse(fake.created[0].content).uid;
+    await g.apply(item, { update: { ...ev('Standup'), uid, rrule: 'FREQ=DAILY;COUNT=2' }, create: { ...ev('New'), uid, rrule: 'FREQ=DAILY' } });
+    const split = JSON.parse(fake.created[1].content);
+    expect(split.replaces).toBe(b64(item.root));
+    expect(split.splitFrom).toBe(b64(item.root));
+    expect(typeof split.uid).toBe('string');
+    expect(split.uid).not.toBe(uid);
+    expect(fake.created[1].buckets).toContain(`successor.${b64(item.root)}`);
+    expect(JSON.parse(fake.updated[0].content).uid).toBe(uid);
+  });
+
+  it('replace keeps the uid, carries the answers and deletes the old record', async () => {
+    const { fake, g } = store();
+    const first = await g.createEvent({ ...ev('Standup'), rrule: 'FREQ=DAILY' }, { edit: 'Anyone', people: [peer] });
+    const oldRoot = b64(first.root);
+    const uid = JSON.parse(fake.created[0].content).uid;
+    fake.notified.length = 0;
+    const next = await g.replace(first, { ...ev('Standup'), rrule: 'FREQ=DAILY' }, { edit: 'Creator', people: [peer, carol] });
+    const input = fake.created[1];
+    const content = JSON.parse(input.content);
+    expect(input.edit).toBe('Creator');
+    expect(input.people).toEqual([peer, carol]);
+    expect(input.buckets).toEqual(expect.arrayContaining(['event.repeating', `successor.${oldRoot}`, `invited.${b64(peer)}`, `invited.${b64(carol)}`]));
+    expect(content).toMatchObject({ uid, replaces: oldRoot, splitFrom: oldRoot });
+    expect(fake.deleted).toEqual([first.latest]);
+    expect(get(g.items).get(oldRoot)?.deleted).toBe(true);
+    expect(fake.notified.length).toBe(1);
+    expect(fake.notified[0].signal.items.length).toBe(2);
+    // A second replace keeps the answer root of the first record.
+    await g.replace(next, { ...ev('Standup'), rrule: 'FREQ=DAILY' }, { edit: 'People', people: [peer] });
+    const again = JSON.parse(fake.created[2].content);
+    expect(again).toMatchObject({ uid, replaces: b64(next.root), splitFrom: oldRoot });
+  });
+
+  it('current follows the successor buckets with local reads', async () => {
+    const { fake, g } = store();
+    const a = makeItem(2, 1, { ...ev('a'), rrule: 'FREQ=DAILY' });
+    const b = makeItem(3, 2, { ...ev('b'), start: '2026-12-20T10:00', end: '2026-12-20T11:00', rrule: 'FREQ=DAILY' });
+    fake.items.set(b64(a.root), a);
+    fake.buckets.set(`successor.${b64(a.root)}`, [b]);
+    expect(b64(await g.current(a.root))).toBe(b64(b.root));
+    expect(b64(await g.current(a.root, '2026-12-18T10:00'))).toBe(b64(a.root));
+    expect(fake.bucketReads).toContain(`successor.${b64(a.root)}`);
+  });
+
+  it('current moves on from a deleted record for any occurrence', async () => {
+    const { fake, g } = store();
+    const a = makeItem(2, 1, { ...ev('a'), rrule: 'FREQ=DAILY' }, true);
+    const b = makeItem(3, 2, { ...ev('b'), start: '2026-12-20T10:00', end: '2026-12-20T11:00', rrule: 'FREQ=DAILY' });
+    fake.items.set(b64(a.root), a);
+    fake.buckets.set(`successor.${b64(a.root)}`, [b]);
+    expect(b64(await g.current(a.root, '2026-12-18T10:00'))).toBe(b64(b.root));
+  });
+
   it('apply removes', async () => {
     const { fake, g } = store();
     const item = await g.createEvent(ev('Standup'));

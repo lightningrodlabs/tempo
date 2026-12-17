@@ -67,3 +67,9 @@ export function rootsOf(item: Item): string[] {
   }
   return roots;
 }
+
+/** The root that answers to `item` are keyed to: the series it was split from, else its own root. */
+export function answerRoot(item: Item): string {
+  const roots = rootsOf(item);
+  return roots[roots.length - 1];
+}
