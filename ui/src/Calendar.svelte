@@ -18,6 +18,7 @@
   import type { CalendarItem } from './event/schedulex';
   import { fromScheduleX, idOf, toScheduleX } from './event/schedulex';
   import { newEvent } from './event/draft';
+  import { createViewFourDays, syncWeekGrid } from './event/four-days';
   import { mayEdit } from './tempo/client';
   import EventEditor, { type EditorDraft } from './components/EventEditor.svelte';
 
@@ -59,18 +60,26 @@
     );
   }
 
+  const FIRST_DAY_OF_WEEK = 1;
+  /** Schedule-X's internal app, kept from onRender so the 4-day view can steer the week grid. */
+  let app: any;
+
   const calendarApp = createCalendar(
     {
-      views: [createViewDay(), createViewWeek(), createViewMonthGrid(), createViewMonthAgenda()],
+      views: [createViewDay(), createViewFourDays(), createViewWeek(), createViewMonthGrid(), createViewMonthAgenda()],
+      firstDayOfWeek: FIRST_DAY_OF_WEEK,
       defaultView: viewWeek.name,
       timezone: tz as any,
       calendars,
       events: [],
       callbacks: {
         onRangeUpdate(range) {
+          if (app) syncWeekGrid(app, FIRST_DAY_OF_WEEK);
           calendar.setRange(range.start.toPlainDate(), range.end.toPlainDate()).catch(report);
         },
         onRender($app: any) {
+          app = $app;
+          syncWeekGrid(app, FIRST_DAY_OF_WEEK);
           const range = $app.calendarState.range.value;
           if (range) calendar.setRange(range.start.toPlainDate(), range.end.toPlainDate()).catch(report);
         },
