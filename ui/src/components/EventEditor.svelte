@@ -4,7 +4,7 @@
 
   export type EditorDraft =
     | { mode: 'new'; groupId?: string; event: EventContent }
-    | { mode: 'edit'; groupId: string; item: Item; event: EventContent };
+    | { mode: 'edit'; groupId: string; item: Item; event: EventContent; occurrence: string; series: EventContent };
 </script>
 
 <script lang="ts">
@@ -20,6 +20,11 @@
   import { parseEvent, serializeEvent } from '../event/model';
   import { tagsFrom, toggleAllDay } from '../event/draft';
   import { mayEdit } from '../tempo/client';
+  import { isRepeating } from '../event/repeat';
+  import { planDelete, planEdit, type Scope } from '../event/scope';
+  import { formFromRule, ruleFromForm, type RepeatForm } from '../event/repeat-form';
+  import RepeatField from './RepeatField.svelte';
+  import ScopeDialog from './ScopeDialog.svelte';
 
   export let calendar: CalendarStore;
   export let draft: EditorDraft;
@@ -34,13 +39,26 @@
   let groupId =
     draft.groupId ??
     (calendar.group(localStorage.getItem(LAST_GROUP) ?? '') ? localStorage.getItem(LAST_GROUP)! : calendar.groups[0].meta.id);
+  /** The stored rule: the series' rule for an existing event. */
+  const series = draft.mode === 'edit' ? draft.series : draft.event;
+  const repeating = draft.mode === 'edit' && isRepeating(draft.series);
+  let repeat: RepeatForm = formFromRule(series.rrule, series);
+  /** The action that waits for the person to choose a scope. */
+  let asking: 'edit' | 'delete' | undefined;
   let saving = false;
   let error = '';
 
   $: group = calendar.group(groupId)!;
   $: readOnly = draft.mode === 'edit' && !mayEdit(draft.item.record, group.client.myPubKey);
   $: candidate = { ...event, tags: tagsFrom(tagsText) } as EventContent;
+  /** The candidate with the rule of the form. `rrule` is always present, so a removed rule clears it. */
+  $: withRule = { ...candidate, rrule: ruleFromForm(repeat, series) } as EventContent;
   $: valid = candidate.title.trim().length > 0 && parseEvent(serializeEvent(candidate)) !== undefined;
+  /** The fields to store for a single event: without the repeat fields when the rule is removed. */
+  function single(e: EventContent): EventContent {
+    const { rrule, ...rest } = e;
+    return rrule ? e : (rest as EventContent);
+  }
 
   onMount(() => dialog.show());
 
@@ -68,20 +86,41 @@
     saving = false;
   }
 
-  const save = () =>
+  function save() {
+    if (repeating) {
+      asking = 'edit';
+      return;
+    }
     run(async () => {
       if (draft.mode === 'edit') {
-        await group.updateEvent(draft.item, candidate);
+        await group.updateEvent(draft.item, single(withRule));
       } else {
         localStorage.setItem(LAST_GROUP, groupId);
-        await group.createEvent(candidate);
+        await group.createEvent(single(withRule));
       }
     });
+  }
 
-  const remove = () => run(async () => draft.mode === 'edit' && group.deleteEvent(draft.item));
+  function remove() {
+    if (repeating) {
+      asking = 'delete';
+      return;
+    }
+    run(async () => draft.mode === 'edit' && group.deleteEvent(draft.item));
+  }
+
+  function withScope(e: CustomEvent<Scope>) {
+    const action = asking;
+    asking = undefined;
+    if (draft.mode !== 'edit') return;
+    const { item, occurrence } = draft;
+    const plan =
+      action === 'delete' ? planDelete(draft.series, occurrence, e.detail) : planEdit(draft.series, occurrence, e.detail, withRule);
+    run(() => group.apply(item, plan));
+  }
 
   function duplicate() {
-    dispatch('duplicate', { mode: 'new', groupId, event: { ...candidate } });
+    dispatch('duplicate', { mode: 'new', groupId, event: single({ ...withRule }) });
   }
 
   function onRequestClose(e: any) {
@@ -124,6 +163,8 @@
       </sl-select>
     {/if}
 
+    <RepeatField bind:form={repeat} event={candidate} disabled={readOnly} />
+
     {#if calendar.groups.length > 1}
       <sl-select label="Group" value={groupId} disabled={draft.mode === 'edit'} hoist
         on:sl-change={on((v) => (groupId = v))}>
@@ -157,6 +198,8 @@
     {/if}
   </div>
 </sl-dialog>
+
+<ScopeDialog open={!!asking} action={asking ?? 'edit'} on:choose={withScope} on:cancel={() => (asking = undefined)} />
 
 <style>
   .form {

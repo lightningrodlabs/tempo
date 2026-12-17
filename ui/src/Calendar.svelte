@@ -111,7 +111,8 @@
         },
         onEventClick(clicked) {
           const ci = byId.get(String(clicked.id));
-          if (ci) draft = { mode: 'edit', groupId: ci.groupId, item: ci.item, event: ci.event };
+          if (ci)
+            draft = { mode: 'edit', groupId: ci.groupId, item: ci.item, event: ci.event, occurrence: ci.occurrence, series: ci.series };
         },
         onClickDateTime(dt) {
           const at = dt.round({ smallestUnit: 'minute', roundingIncrement: 15, roundingMode: 'floor' });
