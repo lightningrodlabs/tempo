@@ -16,6 +16,8 @@ pub struct Item {
     pub timestamp: Timestamp,
     pub record: TempoRecord,
     pub deleted: bool,
+    /// Every revision hash of the update tree that the read found.
+    pub revisions: Vec<ActionHash>,
 }
 
 /// The input of a read call, with the strategy. `local` is left out or true for a local
@@ -137,6 +139,8 @@ pub fn resolve(root: ActionHash, options: GetOptions) -> ExternResult<Option<Ite
         return Ok(None);
     };
 
+    let mut hashes: Vec<ActionHash> = revisions.keys().cloned().collect();
+    hashes.sort();
     let latest = resolved.latest().clone();
     let winner = &revisions[&latest];
     Ok(Some(Item {
@@ -146,6 +150,7 @@ pub fn resolve(root: ActionHash, options: GetOptions) -> ExternResult<Option<Ite
         timestamp: winner.timestamp,
         record: winner.version.clone(),
         deleted: resolved.deleted,
+        revisions: hashes,
     }))
 }
 

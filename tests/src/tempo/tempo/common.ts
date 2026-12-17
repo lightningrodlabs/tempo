@@ -28,6 +28,7 @@ export interface Item {
   timestamp: number;
   record: TempoRecord;
   deleted: boolean;
+  revisions: ActionHash[];
 }
 
 export function tempoCell(player: PlayerApp) {

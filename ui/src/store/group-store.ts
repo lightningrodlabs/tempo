@@ -7,6 +7,7 @@ import { isRepeating } from '../event/repeat';
 import type { Plan } from '../event/scope';
 import { responsesOf, rootsOf, type Status } from '../event/response';
 import type { ActionHash } from '@holochain/client';
+import { covers } from './revision';
 
 /** The members of a group, as its profiles know them. */
 export interface Directory {
@@ -46,6 +47,12 @@ export class GroupStore {
   private resolved = new Map<string, Item>();
   /** Items from peer signals, shown until a read catches up or they expire. */
   private overlays = new Map<string, { item: Item; at: number }>();
+  /** Counts own writes. */
+  private seq = 0;
+  /** The `seq` of the last own write of each root. */
+  private written = new Map<string, number>();
+  /** Timers that publish again when an overlay expires. */
+  private expiry = new Set<ReturnType<typeof setTimeout>>();
 
   constructor(
     public meta: GroupMeta,
@@ -67,36 +74,51 @@ export class GroupStore {
     this._items.set(map);
   }
 
+  /** Notes an own write, so reads that began before it do not undo it. */
+  private wrote(item: Item): void {
+    this.written.set(encodeHashToBase64(item.root), ++this.seq);
+  }
+
   /**
    * Takes items as the zome resolved them (reads and own writes). They replace what is shown
    * for their root, even an item with a newer timestamp, because the creator's revision wins a
-   * fork. Roots that a read does not return stay.
+   * fork. Roots that a read does not return stay. A read passes `since`, the value of `seq`
+   * when it began, and its items for roots written after that are skipped.
    */
-  merge(items: Item[]): void {
+  merge(items: Item[], since?: number): void {
     if (items.length === 0) return;
     for (const item of items) {
       const key = encodeHashToBase64(item.root);
+      if (since !== undefined && (this.written.get(key) ?? 0) > since) continue;
       this.resolved.set(key, item);
       const o = this.overlays.get(key);
-      if (o && item.timestamp >= o.item.timestamp) this.overlays.delete(key);
+      if (o && covers(item, o.item)) this.overlays.delete(key);
     }
     this.publish();
   }
 
-  /** Shows items from a peer signal until a read returns a revision at least as new, or for 60 s. */
+  /** Shows items from a peer signal until a read includes their revision, or for 60 s. */
   mergeSignal(items: Item[]): void {
     for (const item of items) {
       const key = encodeHashToBase64(item.root);
       const have = this.resolved.get(key);
-      if (have && have.timestamp >= item.timestamp) continue;
+      if (have && covers(have, item)) continue;
+      const shown = this.overlays.get(key);
+      if (shown && covers(shown.item, item)) continue;
       this.overlays.set(key, { item, at: this.now() });
+      const t = setTimeout(() => {
+        this.expiry.delete(t);
+        this.publish();
+      }, OVERLAY_MS + 1);
+      this.expiry.add(t);
     }
     this.publish();
   }
 
   async loadMonths(buckets: string[]): Promise<void> {
+    const since = this.seq;
     const results = await Promise.all(buckets.map((b) => this.client.getBucket(b)));
-    this.merge(results.flat());
+    this.merge(results.flat(), since);
   }
 
   private async tell(item: Item): Promise<void> {
@@ -116,6 +138,7 @@ export class GroupStore {
       buckets: [...eventBuckets(e), ...(e.everyone ? [] : invited(opts.people ?? []))],
       related_to: [],
     });
+    this.wrote(item);
     this.merge([item]);
     await this.tell(item);
     return item;
@@ -132,6 +155,7 @@ export class GroupStore {
       content: serializeEvent(e, item.record.content),
       add_buckets: want.filter((b) => !have.has(b)),
     });
+    this.wrote(updated);
     this.merge([updated]);
     await this.tell(updated);
     return updated;
@@ -140,6 +164,7 @@ export class GroupStore {
   async deleteEvent(item: Item): Promise<void> {
     await this.client.deleteRecord(item.latest);
     const gone = { ...item, deleted: true };
+    this.wrote(gone);
     this.merge([gone]);
     await this.tell(gone);
   }
@@ -191,15 +216,16 @@ export class GroupStore {
           buckets: [`response.${encodeHashToBase64(this.client.myPubKey)}`],
           related_to: [event.root],
         });
+    this.wrote(item);
     this.merge([item]);
     await this.tell(item);
     return item;
   }
 
-  /** Whether a read returned `item`'s root at a revision at least as new. */
+  /** Whether a read returned a revision tree that includes `item`. */
   private confirmed(item: Item): boolean {
     const have = this.resolved.get(encodeHashToBase64(item.root));
-    return !!have && have.timestamp >= item.timestamp;
+    return !!have && covers(have, item);
   }
 
   /**
@@ -213,8 +239,9 @@ export class GroupStore {
           timers.delete(t);
           if (this.confirmed(item)) return;
           try {
+            const since = this.seq;
             const read = await this.client.getItem(item.root);
-            if (read) this.merge([read]);
+            if (read) this.merge([read], since);
           } catch (e) {
             console.warn('[Tempo] could not read a signaled record', e);
           }
@@ -236,6 +263,8 @@ export class GroupStore {
     return () => {
       unsubscribe();
       timers.forEach(clearTimeout);
+      this.expiry.forEach(clearTimeout);
+      this.expiry.clear();
     };
   }
 }

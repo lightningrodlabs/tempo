@@ -140,6 +140,10 @@ test('an update chain resolves to its last revision', async () => {
     assert.equal(titleOf(got), 'two');
     assert.equal(b64(got.latest), b64(u2.latest));
     assert.equal(b64(got.author), b64(alice.agentPubKey));
+    const revs = got.revisions.map(b64);
+    assert.ok(revs.includes(b64(e.root)));
+    assert.ok(revs.includes(b64(u1.latest)));
+    assert.ok(revs.includes(b64(u2.latest)));
   });
 });
 

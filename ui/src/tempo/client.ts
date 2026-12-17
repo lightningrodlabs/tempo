@@ -26,6 +26,10 @@ export interface Item {
   timestamp: number;
   record: TempoRecord;
   deleted: boolean;
+  /** Every revision of the update tree that the read found. */
+  revisions?: ActionHash[];
+  /** Set on an item made from a peer signal before any read has returned it. */
+  provisional?: boolean;
 }
 
 export type TempoSignal = { type: 'Changed'; items: Item[] };

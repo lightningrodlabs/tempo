@@ -38,11 +38,12 @@ describe('GroupStore', () => {
 
   it('shows a signal item until a read catches up with it', async () => {
     const { fake, g } = store();
-    g.mergeSignal([makeItem(5, 2, ev('new'))]);
+    const newer = { ...makeItem(5, 2, ev('new')), latest: new Uint8Array(39).fill(6) };
+    g.mergeSignal([newer]);
     fake.buckets.set('event.2026-12', [makeItem(5, 1, ev('old'))]);
     await g.loadMonths(['event.2026-12']);
     expect(titles(g)).toEqual(['new']);
-    fake.buckets.set('event.2026-12', [makeItem(5, 2, ev('new'))]);
+    fake.buckets.set('event.2026-12', [newer]);
     await g.loadMonths(['event.2026-12']);
     fake.buckets.set('event.2026-12', [makeItem(5, 1, ev('old'))]);
     await g.loadMonths(['event.2026-12']);
@@ -238,5 +239,67 @@ describe('GroupStore', () => {
     };
     await g.createEvent(ev('Standup'));
     expect(get(g.items).size).toBe(1);
+  });
+});
+
+describe('GroupStore revisions', () => {
+  const h = (b: number) => new Uint8Array(39).fill(b);
+  const shown = (g: GroupStore) => [...get(g.items).values()];
+
+  it('a delete signal hides the event', () => {
+    const { g } = store();
+    const item = makeItem(5, 3, ev('a'));
+    g.merge([item]);
+    g.mergeSignal([{ ...item, deleted: true }]);
+    expect(shown(g)[0].deleted).toBe(true);
+  });
+
+  it('a late edit signal after a delete signal does not bring the event back', () => {
+    const { g } = store();
+    const item = makeItem(5, 3, ev('a'));
+    g.merge([item]);
+    const edit = { ...item, latest: h(20), timestamp: 4 };
+    g.mergeSignal([{ ...edit, latest: h(21), deleted: true, revisions: [h(5), h(20), h(21)] }]);
+    g.mergeSignal([edit]);
+    expect(shown(g)[0].deleted).toBe(true);
+  });
+
+  it('a newer revision with an older timestamp is shown', () => {
+    const { g } = store();
+    const a = { ...makeItem(5, 9, ev('A')), latest: h(30) };
+    g.merge([a]);
+    const b = { ...makeItem(5, 2, ev('B')), latest: h(31), revisions: [h(30), h(31)] };
+    g.mergeSignal([b]);
+    expect(shown(g)[0].latest).toEqual(h(31));
+  });
+
+  it('a read that began before an own write does not undo it', async () => {
+    const { fake, g } = store();
+    const created = await g.createEvent(ev('first'));
+    const old = { ...created };
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    fake.getBucket = async () => {
+      await gate;
+      return [old];
+    };
+    const load = g.loadMonths(['event.2026-12']);
+    const updated = await g.updateEvent(created, ev('second'));
+    release();
+    await load;
+    expect(shown(g)[0].latest).toEqual(updated.latest);
+  });
+
+  it('a signal item that no read includes disappears after 60 s', () => {
+    vi.useFakeTimers();
+    try {
+      const { g } = store();
+      g.mergeSignal([makeItem(5, 2, ev('x'))]);
+      expect(get(g.items).size).toBe(1);
+      vi.advanceTimersByTime(61_000);
+      expect(get(g.items).size).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
