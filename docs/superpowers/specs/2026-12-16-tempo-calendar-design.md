@@ -140,7 +140,8 @@ Known limit of validation: the author of an update or delete picks the
 revision that it points at. A person removed from `people` can still write
 a valid update or delete against an older revision in which they were
 listed. Validation cannot prevent this fork. The
-coordinator resolves it at read time. See `get_bucket`.
+coordinator resolves it at read time, and such writes do not count. See
+`get_bucket`.
 
 Two link types:
 
@@ -161,12 +162,15 @@ Generic functions. The coordinator has no knowledge of the kinds.
 - `get_bucket(bucket)` returns, for each linked record, the latest revision
   with: first revision hash, latest revision hash, last author, timestamp,
   the `Record`, and a deleted flag. To find the latest revision, the
-  coordinator walks the update chain from the first revision. At a fork, an
-  update by the creator wins over all other updates. Between other updates,
-  the newest timestamp wins. So when the creator removes a person, a later
-  update by that person against the older revision loses. A delete counts only if the
-  creator wrote it, or if it points at a revision on the winning path.
-  (Confirmed.)
+  coordinator resolves the update tree with the `revision_tree` crate
+  (`crates/revision_tree/README.md` gives the rule and its sources). Causal
+  order decides, not timestamps. At a fork, a write loses if a sibling branch
+  removes its author (revocation wins). Among the remaining writes, the
+  creator's wins, then the newest. A delete counts if the creator wrote it,
+  or if it points at the winning line and every later revision on that line
+  still allows its author. So a removed person cannot edit or delete through
+  an older revision. (Confirmed. Revised on 2026-12-16: the first rule let a
+  removed person win a fork by being newer.)
 - `get_related({ base, kind })` returns the same shape.
 - `notify({ peers, payload })` sends a remote signal, and
   `recv_remote_signal` emits it to the UI. This is the pattern of

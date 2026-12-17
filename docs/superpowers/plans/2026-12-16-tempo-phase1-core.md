@@ -16,7 +16,7 @@
 - `content` is a JSON text, at most 64 KB (65536 bytes). `kind` is 1 to 64 characters. `people` has at most 256 entries.
 - `kind`, `creator` and `edit` never change on update. Nobody can change the edit rule.
 - Edit right: the author is `creator`, or `edit` is `Anyone`, or `edit` is `People` and the author is in `prev.people`.
-- Fork resolution: at a fork, an update by the creator wins over all other updates. Between other updates, the newest timestamp wins. If the creator wrote a delete, or it points at a revision on the winning path, the delete counts. Other deletes do not count.
+- Fork resolution (superseded on 2026-12-16 by the `revision_tree` crate; see `crates/revision_tree/README.md`): at a fork, an update by the creator wins over all other updates. Between other updates, the newest timestamp wins. If the creator wrote a delete, or it points at a revision on the winning path, the delete counts. Other deletes do not count.
 - Buckets: `<kind>.<YYYY-MM>` for each UTC month a non-repeating item touches; `<kind>.repeating`; `invited.<agent key b64>`.
 - Every content has `"v": 1`. Readers skip records they cannot decode. Writers keep unknown fields.
 - A timed event: `start`/`end` local date-times + `tz` IANA name. All-day: `allDay: true`, `start`/`end` dates, no `tz`.

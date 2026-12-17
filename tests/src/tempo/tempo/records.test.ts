@@ -97,6 +97,35 @@ test('creator wins a fork, otherwise the newest update wins', async () => {
   });
 });
 
+test('a removed person loses to the removal', async () => {
+  await runScenario(async (scenario) => {
+    const [alice, bob, carol] = await scenario.addPlayersWithApps([appSource, appSource, appSource]);
+    await scenario.shareAllAgents();
+    const dna = tempoCell(alice).cell_id[0];
+
+    const e = await call<Item>(
+      alice,
+      'create_record',
+      sampleEvent({ edit: 'People', people: [bob.agentPubKey, carol.agentPubKey] }),
+    );
+    await dhtSync([alice, bob, carol], dna);
+
+    // Carol removes Bob. Bob, building on the root, edits later and deletes the root.
+    await call<Item>(carol, 'update_record', {
+      root: e.root, previous: e.root, people: [carol.agentPubKey], content: titled('C'), add_buckets: [],
+    });
+    await call<Item>(bob, 'update_record', {
+      root: e.root, previous: e.root, people: e.record.people, content: titled('B'), add_buckets: [],
+    });
+    await call(bob, 'delete_record', e.root);
+    await dhtSync([alice, bob, carol], dna);
+
+    const got = (await call<Item | null>(alice, 'get_item', e.root))!;
+    assert.equal(titleOf(got), 'C');
+    assert.equal(got.deleted, false);
+  });
+});
+
 test('an update chain resolves to its last revision', async () => {
   await runScenario(async (scenario) => {
     const [alice] = await scenario.addPlayersWithApps([appSource]);

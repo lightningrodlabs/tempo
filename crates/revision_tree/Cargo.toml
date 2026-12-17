@@ -1,0 +1,8 @@
+[package]
+name = "revision_tree"
+version = "0.1.0"
+edition = "2021"
+description = "Resolve a tree of revisions whose write permissions the revisions themselves grant and revoke"
+license = "MIT"
+
+[dependencies]

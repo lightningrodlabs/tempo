@@ -12,3 +12,4 @@ hdk = { workspace = true }
 serde = { workspace = true }
 holochain_serialized_bytes = { workspace = true }
 tempo_integrity = { workspace = true }
+revision_tree = { workspace = true }

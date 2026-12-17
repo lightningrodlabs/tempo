@@ -1,5 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
+use revision_tree::{Delete, Revision};
+
 use hdk::prelude::*;
 use tempo_integrity::*;
 
@@ -65,76 +67,57 @@ fn node(hash: &ActionHash, options: GetOptions) -> ExternResult<Option<Node>> {
     }))
 }
 
-/// Picks the child that wins a fork: the newest update by the creator, else
-/// the newest update. Equal timestamps: the larger hash wins.
-fn winner(
-    children: &[(ActionHash, AgentPubKey, Timestamp)],
-    creator: &AgentPubKey,
-) -> Option<ActionHash> {
-    let newest = |list: Vec<&(ActionHash, AgentPubKey, Timestamp)>| {
-        list.into_iter()
-            .max_by(|a, b| a.2.cmp(&b.2).then_with(|| a.0.get_raw_39().cmp(b.0.get_raw_39())))
-            .map(|c| c.0.clone())
-    };
-    newest(children.iter().filter(|c| &c.1 == creator).collect())
-        .or_else(|| newest(children.iter().collect()))
-}
-
-/// The winning revision of the update tree under `root`. `None` if the root
-/// is not found yet.
+/// The winning revision of the update tree under `root`, by the rule of the
+/// `revision_tree` crate. `None` if the root is not found yet.
 pub fn resolve(root: ActionHash, options: GetOptions) -> ExternResult<Option<Item>> {
-    let mut nodes: HashMap<ActionHash, Node> = HashMap::new();
-    let mut queue = vec![root.clone()];
-    while let Some(hash) = queue.pop() {
+    let mut nodes: HashMap<ActionHash, (Option<ActionHash>, Node)> = HashMap::new();
+    let mut queue = vec![(root.clone(), None)];
+    while let Some((hash, parent)) = queue.pop() {
         if nodes.contains_key(&hash) {
             continue;
         }
         if let Some(n) = node(&hash, options.clone())? {
-            queue.extend(n.updates.iter().map(|u| u.0.clone()));
-            nodes.insert(hash, n);
+            queue.extend(n.updates.iter().map(|u| (u.0.clone(), Some(hash.clone()))));
+            nodes.insert(hash, (parent, n));
         }
     }
-    let Some(root_node) = nodes.get(&root) else {
-        return Ok(None);
-    };
-    let Some(root_entry) = root_node.entry.clone() else {
-        return Ok(None);
-    };
-    let creator = root_entry.creator.clone();
 
-    let mut path: Vec<ActionHash> = vec![root.clone()];
-    let mut current = root.clone();
-    loop {
-        let found: Vec<_> = nodes[&current]
-            .updates
-            .iter()
-            .filter(|u| nodes.contains_key(&u.0))
-            .cloned()
-            .collect();
-        match winner(&found, &creator) {
-            Some(next) => {
-                path.push(next.clone());
-                current = next;
-            }
-            None => break,
+    let mut revisions = HashMap::new();
+    let mut deletes = Vec::new();
+    for (hash, (parent, n)) in &nodes {
+        deletes.extend(n.deletes.iter().map(|(author, target)| Delete {
+            target: target.clone(),
+            author: author.clone(),
+        }));
+        if let Some(entry) = &n.entry {
+            revisions.insert(
+                hash.clone(),
+                Revision {
+                    parent: parent.clone(),
+                    author: n.author.clone(),
+                    timestamp: n.timestamp,
+                    version: entry.clone(),
+                },
+            );
         }
     }
-    let on_path: HashSet<&ActionHash> = path.iter().collect();
-    let deleted = nodes.values().flat_map(|n| n.deletes.iter()).any(|(author, target)| {
-        *author == creator || on_path.contains(target)
-    });
-
-    let latest = nodes.get(&current).expect("on the path");
-    let Some(record) = latest.entry.clone() else {
+    let Some(creator) = revisions.get(&root).map(|r| r.version.creator.clone()) else {
         return Ok(None);
     };
+    let Some(resolved) = revision_tree::resolve(&root, &revisions, &deletes, Some(&creator), may_edit)
+    else {
+        return Ok(None);
+    };
+
+    let latest = resolved.latest().clone();
+    let winner = &revisions[&latest];
     Ok(Some(Item {
         root,
-        latest: current.clone(),
-        author: latest.author.clone(),
-        timestamp: latest.timestamp,
-        record,
-        deleted,
+        latest,
+        author: winner.author.clone(),
+        timestamp: winner.timestamp,
+        record: winner.version.clone(),
+        deleted: resolved.deleted,
     }))
 }
 

@@ -45,6 +45,8 @@ Tauri script. The Tauri shell's Rust toolchain does not link the zomes.
 
 The DNA has one entry type, `TempoRecord`: a kind, a creator, an edit rule, a list of people and a JSON content text. Validation checks the shape and the edit rule only. The UI defines what each kind means. See `docs/superpowers/specs/2026-12-16-tempo-calendar-design.md`.
 
+Validation cannot stop a person who was removed from `people` from writing against an older revision. The coordinator resolves each update tree with `crates/revision_tree`, in which revocation wins over concurrent writes. That crate's README gives the rule and its sources.
+
 ## Build
 
 ```sh

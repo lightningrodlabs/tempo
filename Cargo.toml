@@ -5,7 +5,7 @@ opt-level = "z"
 opt-level = "z"
 
 [workspace]
-members = ["dnas/*/zomes/coordinator/*", "dnas/*/zomes/integrity/*"]
+members = ["crates/*", "dnas/*/zomes/coordinator/*", "dnas/*/zomes/integrity/*"]
 exclude = ["src-tauri"]
 resolver = "2"
 
@@ -26,3 +26,6 @@ path = "dnas/tempo/zomes/coordinator/profiles"
 
 [workspace.dependencies.profiles_integrity]
 path = "dnas/tempo/zomes/integrity/profiles"
+
+[workspace.dependencies.revision_tree]
+path = "crates/revision_tree"
