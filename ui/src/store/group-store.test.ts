@@ -8,6 +8,8 @@ const meta = { id: 'g1', name: 'Devs', color: '#123456' };
 const ev = (title: string): EventContent => ({ v: 1, title, tags: [], start: '2026-12-17T10:00', end: '2026-12-17T11:00', tz: 'UTC' });
 const peer = new Uint8Array(39).fill(9);
 
+const titles = (g: GroupStore) => [...get(g.items).values()].map((i) => JSON.parse(i.record.content).title);
+
 function store() {
   const fake = new FakeTempo();
   const g = new GroupStore(meta, fake.asClient(), async () => [peer]);
@@ -15,15 +17,44 @@ function store() {
 }
 
 describe('GroupStore', () => {
-  it('keeps the newer item and never drops an item on a bucket read', async () => {
+  it('never drops an item that a bucket read does not return', async () => {
     const { fake, g } = store();
-    g.merge([makeItem(5, 2, ev('new'))]);
-    fake.buckets.set('event.2026-12', [makeItem(5, 1, ev('old'))]);
-    await g.loadMonths(['event.2026-12']);
-    expect(JSON.parse([...get(g.items).values()][0].record.content).title).toBe('new');
+    g.merge([makeItem(5, 1, ev('a'))]);
     fake.buckets.set('event.2026-12', []);
     await g.loadMonths(['event.2026-12']);
     expect(get(g.items).size).toBe(1);
+  });
+
+  it('takes the revision a read returns, even if it is older (creator wins a fork)', async () => {
+    const { fake, g } = store();
+    g.merge([makeItem(5, 5, ev('B by non-creator'))]);
+    fake.buckets.set('event.2026-12', [makeItem(5, 4, ev('A by creator'))]);
+    await g.loadMonths(['event.2026-12']);
+    expect(titles(g)).toEqual(['A by creator']);
+  });
+
+  it('shows a signal item until a read catches up with it', async () => {
+    const { fake, g } = store();
+    g.mergeSignal([makeItem(5, 2, ev('new'))]);
+    fake.buckets.set('event.2026-12', [makeItem(5, 1, ev('old'))]);
+    await g.loadMonths(['event.2026-12']);
+    expect(titles(g)).toEqual(['new']);
+    fake.buckets.set('event.2026-12', [makeItem(5, 2, ev('new'))]);
+    await g.loadMonths(['event.2026-12']);
+    fake.buckets.set('event.2026-12', [makeItem(5, 1, ev('old'))]);
+    await g.loadMonths(['event.2026-12']);
+    expect(titles(g)).toEqual(['old']);
+  });
+
+  it('drops a signal item that no read confirms within 60 s', async () => {
+    const { fake, g } = store();
+    let now = 1000;
+    g.now = () => now;
+    g.mergeSignal([makeItem(5, 9, ev('forked'))]);
+    now += 61_000;
+    fake.buckets.set('event.2026-12', [makeItem(5, 4, ev('winner'))]);
+    await g.loadMonths(['event.2026-12']);
+    expect(titles(g)).toEqual(['winner']);
   });
 
   it('prefers a delete at an equal timestamp', () => {
@@ -63,7 +94,7 @@ describe('GroupStore', () => {
     const { fake, g } = store();
     g.start();
     fake.emit({ type: 'Changed', items: [makeItem(6, 1, ev('from peer'))] });
-    expect(get(g.items).size).toBe(1);
+    expect(titles(g)).toEqual(['from peer']);
   });
 
   it('keeps a write when notify fails', async () => {

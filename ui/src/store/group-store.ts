@@ -11,11 +11,21 @@ export interface GroupMeta {
 }
 
 const KIND = 'event';
+/** How long a signal item shows without a read that confirms it. */
+const OVERLAY_MS = 60_000;
 
 /** The events of one group's Tempo cell. */
 export class GroupStore {
   private _items: Writable<Map<string, Item>> = writable(new Map());
+  /** Each root as zome reads and own writes resolve it, plus signal items not yet confirmed. */
   items: Readable<Map<string, Item>> = this._items;
+  /** Milliseconds now. Replaced in tests. */
+  now: () => number = () => Date.now();
+
+  /** Items as the zome resolved them. These follow the zome's fork rule. */
+  private resolved = new Map<string, Item>();
+  /** Items from peer signals, shown until a read catches up or they expire. */
+  private overlays = new Map<string, { item: Item; at: number }>();
 
   constructor(
     public meta: GroupMeta,
@@ -23,24 +33,40 @@ export class GroupStore {
     private peers: () => Promise<AgentPubKey[]>,
   ) {}
 
-  /** Keeps, for each root, the item with the larger timestamp. A delete wins a tie. Never removes. */
+  private publish(): void {
+    const map = new Map(this.resolved);
+    for (const [key, o] of this.overlays) {
+      if (this.now() - o.at > OVERLAY_MS) this.overlays.delete(key);
+      else map.set(key, o.item);
+    }
+    this._items.set(map);
+  }
+
+  /**
+   * Takes items as the zome resolved them (reads and own writes). They replace what is shown
+   * for their root, even an item with a newer timestamp, because the creator's revision wins a
+   * fork. Roots that a read does not return stay.
+   */
   merge(items: Item[]): void {
     if (items.length === 0) return;
-    this._items.update((map) => {
-      const next = new Map(map);
-      for (const item of items) {
-        const key = encodeHashToBase64(item.root);
-        const have = next.get(key);
-        if (
-          !have ||
-          item.timestamp > have.timestamp ||
-          (item.timestamp === have.timestamp && item.deleted && !have.deleted)
-        ) {
-          next.set(key, item);
-        }
-      }
-      return next;
-    });
+    for (const item of items) {
+      const key = encodeHashToBase64(item.root);
+      this.resolved.set(key, item);
+      const o = this.overlays.get(key);
+      if (o && item.timestamp >= o.item.timestamp) this.overlays.delete(key);
+    }
+    this.publish();
+  }
+
+  /** Shows items from a peer signal until a read returns a revision at least as new, or for 60 s. */
+  mergeSignal(items: Item[]): void {
+    for (const item of items) {
+      const key = encodeHashToBase64(item.root);
+      const have = this.resolved.get(key);
+      if (have && have.timestamp >= item.timestamp) continue;
+      this.overlays.set(key, { item, at: this.now() });
+    }
+    this.publish();
   }
 
   async loadMonths(buckets: string[]): Promise<void> {
@@ -94,6 +120,6 @@ export class GroupStore {
 
   /** Merges the items of incoming signals. Returns the stop function. */
   start(): () => void {
-    return this.client.onSignal((s) => this.merge(s.items));
+    return this.client.onSignal((s) => this.mergeSignal(s.items));
   }
 }

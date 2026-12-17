@@ -36,3 +36,19 @@ describe('CalendarStore', () => {
     expect(cal.group('b')).toBe(b.g);
   });
 });
+
+describe('CalendarStore range at month edges', () => {
+  it('also reads the next UTC month for a range that ends on the last day of a month', async () => {
+    const a = group('a');
+    const cal = new CalendarStore([a.g], 'America/New_York');
+    await cal.setRange(Temporal.PlainDate.from('2027-01-25'), Temporal.PlainDate.from('2027-01-31'));
+    expect(a.fake.bucketReads).toEqual(['event.2027-01', 'event.2027-02']);
+  });
+
+  it('also reads the previous UTC month for a range that starts on the first day of a month', async () => {
+    const a = group('a');
+    const cal = new CalendarStore([a.g], 'Europe/Berlin');
+    await cal.setRange(Temporal.PlainDate.from('2027-03-01'), Temporal.PlainDate.from('2027-03-07'));
+    expect(a.fake.bucketReads).toEqual(['event.2027-02', 'event.2027-03']);
+  });
+});

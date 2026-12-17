@@ -35,8 +35,12 @@ export class CalendarStore {
     return this.groups.find((g) => g.meta.id === id);
   }
 
+  /**
+   * Loads the events of a range of local dates. Buckets are UTC months, and a local date can
+   * fall in the UTC day before or after, so the range grows by one day on each side.
+   */
   async setRange(from: Temporal.PlainDate, to: Temporal.PlainDate): Promise<void> {
-    const buckets = monthBuckets('event', from, to);
+    const buckets = monthBuckets('event', from.subtract({ days: 1 }), to.add({ days: 1 }));
     await Promise.all(this.groups.map((g) => g.loadMonths(buckets)));
   }
 }
