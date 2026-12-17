@@ -88,7 +88,7 @@ Expected: all pass. Add to `records.test.ts`: after an update, `get_item` return
   - `visible: () => boolean`, default `document.visibilityState !== 'hidden'`, replaced in tests.
 - Produces on `CalendarStore`: `watch(): () => void`, which registers the range buckets in every group. `setRange` sets the range, then awaits `refresh()` in every group.
 - Removes: `GroupStore.start()`.
-- Values: `REFRESH_MS = 30_000`. A signal requests a spaced refresh (`SIGNAL_GAP_MS = 1000`). Confirm reads after a signal stay at `CONFIRM_MS = [2_000, 10_000, 30_000, 55_000]`.
+- Values: `REFRESH_MS = 30_000`. A signal requests a spaced refresh (`SIGNAL_GAP_MS = 1000`). After a signal, the reads of its roots stay at `CONFIRM_MS = [2_000, 10_000, 30_000, 55_000]`.
 
 - [ ] **Step 1: Write the failing tests**
 - "refresh reads the union of interests once": two watchers with overlapping buckets, one `refresh()`. Each bucket is read once.
