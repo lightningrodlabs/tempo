@@ -98,10 +98,10 @@
     );
   }
 
-  /** One hour before now, as HH:mm, for the first scroll position. */
+  /** Now, as HH:mm, so the first scroll puts the current-time line at the top. */
   function scrollStart(): string {
-    const hour = Math.max(0, Temporal.Now.zonedDateTimeISO(tz).hour - 1);
-    return `${String(hour).padStart(2, '0')}:00`;
+    const now = Temporal.Now.zonedDateTimeISO(tz);
+    return `${String(now.hour).padStart(2, '0')}:${String(now.minute).padStart(2, '0')}`;
   }
 
   const calendarApp = createCalendar(
@@ -147,7 +147,7 @@
       createDragAndDropPlugin(15),
       createResizePlugin(15),
       eventsService,
-      // Open the day views at one hour before now.
+      // Open the day views with the current-time line at the top.
       createScrollControllerPlugin({ initialScroll: scrollStart() }),
       createCurrentTimePlugin(),
     ],
