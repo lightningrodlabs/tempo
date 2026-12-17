@@ -10,6 +10,12 @@ const devLog = (): Plugin => ({
   configureServer(server) {
     const file = process.env.TEMPO_DEV_LOG ?? '/tmp/tempo-dev.log';
     server.middlewares.use('/__tempo_log', (req, res) => {
+      const from = req.socket.remoteAddress;
+      if (from !== '127.0.0.1' && from !== '::1' && from !== '::ffff:127.0.0.1') {
+        res.statusCode = 403;
+        res.end('forbidden');
+        return;
+      }
       let body = '';
       req.on('data', (c) => (body += c));
       req.on('end', () => {

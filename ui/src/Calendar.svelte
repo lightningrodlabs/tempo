@@ -19,6 +19,7 @@
   import '@shoelace-style/shoelace/dist/components/button/button.js';
   import type { CalendarStore } from './store/calendar-store';
   import type { CalendarItem } from './event/schedulex';
+  import { endedIds, sameSet } from './event/ended';
   import { fromScheduleX, hasEnded, idOf, toScheduleX } from './event/schedulex';
   import { newEvent } from './event/draft';
   import { createViewFourDays } from './event/four-days';
@@ -74,10 +75,12 @@
   }
 
   let shown: CalendarItem[] = [];
+  let ended = new Set<string>();
 
   function show(items: CalendarItem[]) {
     shown = items;
     const now = Temporal.Now.instant();
+    ended = endedIds(items, now, tz);
     byId = new Map(items.map((ci) => [idOf(ci.groupId, ci.item.root, ci.occurrence), ci]));
     eventsService.set(
       items.map((ci) => {
@@ -108,23 +111,23 @@
 
   /**
    * Moss can render the tool in a hidden frame. Its grid then has no height, so the first scroll
-   * does nothing. Scroll again the first time the grid gets a height.
+   * does nothing. Scroll again the first time the grid gets a height, and never after that.
    */
   let resize: ResizeObserver | undefined;
   function watchVisible(wrapper: HTMLElement | undefined) {
     if (!wrapper || resize) return;
-    let hidden = true;
+    let scrolled = false;
     resize = new ResizeObserver(() => {
       const grid = wrapper.querySelector<HTMLElement>('.sx__view-container');
       const visible = !!grid && grid.clientHeight > 0;
-      if (visible && hidden) {
+      if (visible && !scrolled) {
+        scrolled = true;
         try {
           scroller.scrollTo(scrollStart());
         } catch {
           // The view has no time grid, for example the month view.
         }
       }
-      hidden = !visible;
     });
     resize.observe(wrapper);
   }
@@ -180,8 +183,10 @@
   );
 
   const unsubscribe = calendar.events.subscribe(show);
-  // Redraw each minute, so events dim when they end.
-  const redraw = setInterval(() => show(shown), 60_000);
+  // Each minute, redraw only if an event has ended, so it dims.
+  const redraw = setInterval(() => {
+    if (!sameSet(ended, endedIds(shown, Temporal.Now.instant(), tz))) show(shown);
+  }, 60_000);
   const stopWatch = calendar.watch();
   onDestroy(() => {
     unsubscribe();
