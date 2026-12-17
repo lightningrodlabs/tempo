@@ -33,6 +33,21 @@ const KIND = 'event';
 
 const invited = (people: AgentPubKey[]) => people.map((a) => `invited.${encodeHashToBase64(a)}`);
 const sameKey = (a: AgentPubKey, b: AgentPubKey) => encodeHashToBase64(a) === encodeHashToBase64(b);
+const samePeople = (a: AgentPubKey[], b: AgentPubKey[]) =>
+  a.length === b.length && a.every((p, i) => sameKey(p, b[i]));
+
+/** JSON with the keys of each object sorted, so two contents compare by value. */
+function canonical(x: unknown): string {
+  if (Array.isArray(x)) return `[${x.map(canonical).join(',')}]`;
+  if (x && typeof x === 'object') {
+    const entries = Object.entries(x).filter(([, v]) => v !== undefined).sort(([a], [b]) => (a < b ? -1 : 1));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(',')}}`;
+  }
+  return JSON.stringify(x);
+}
+
+/** Whether the stored `json` already holds `e`. */
+const sameContent = (json: string, e: EventContent) => canonical(JSON.parse(json)) === canonical(JSON.parse(serializeEvent(e, json)));
 
 /** The buckets of an event: the repeating bucket, or one per UTC month that it touches. */
 /** The copy of `item` that the store holds now, or `item` itself if the store no longer has its root. */
@@ -298,20 +313,37 @@ export class GroupStore {
     return this.batch(async () => {
       if (!sameKey(item.record.creator, this.client.myPubKey)) throw new Error('Only the organizer can change who can change this event');
       const root = encodeHashToBase64(item.root);
-      const next = (await this.ownSuccessor(root)) ?? (await this.createEvent(
-        { ...e, uid: parseEvent(item.record.content)?.uid ?? e.uid, replaces: root, splitFrom: answerRoot(item), answerRoots: successorAnswerRoots(item) },
-        { edit: opts.edit, people: opts.people, buckets: [successorBucket(root)] },
-      ));
+      const uid = parseEvent(item.record.content)?.uid;
+      const content: EventContent = {
+        ...e,
+        uid: uid ?? e.uid,
+        replaces: root,
+        splitFrom: answerRoot(item),
+        answerRoots: successorAnswerRoots(item),
+      };
+      let next = uid ? await this.ownReplacement(root, uid, opts.edit) : undefined;
+      if (!next) {
+        next = await this.createEvent(content, { edit: opts.edit, people: opts.people, buckets: [successorBucket(root)] });
+      } else if (!sameContent(next.record.content, content) || !samePeople(next.record.people, opts.people)) {
+        // Edits made between the failed try and this one are kept.
+        next = await this.updateEvent(next, content, opts.people);
+      }
       await this.deleteEvent(item);
       return next;
     });
   }
 
-  /** A live record of mine that replaces `root`, as a local read of its successor bucket finds it. */
-  private async ownSuccessor(root: string): Promise<Item | undefined> {
-    const found = (await this.client.getBucket(successorBucket(root))).find(
-      (i) => !i.deleted && i.record.kind === KIND && sameKey(i.record.creator, this.client.myPubKey) && parseEvent(i.record.content)?.replaces === root,
-    );
+  /**
+   * A live record of mine that an earlier `replace` of `root` wrote, as a local read of the
+   * successor bucket finds it. It has the old record's uid and the rule `edit`. A split-off
+   * series also replaces `root`, but it has a new uid.
+   */
+  private async ownReplacement(root: string, uid: string, edit: EditRule): Promise<Item | undefined> {
+    const found = (await this.client.getBucket(successorBucket(root))).find((i) => {
+      if (i.deleted || i.record.kind !== KIND || i.record.edit !== edit || !sameKey(i.record.creator, this.client.myPubKey)) return false;
+      const c = parseEvent(i.record.content);
+      return c?.replaces === root && c.uid === uid;
+    });
     if (found) this.merge([found]);
     return found;
   }

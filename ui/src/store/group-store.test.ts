@@ -312,6 +312,44 @@ describe('GroupStore', () => {
     expect(fake.created.length).toBe(2);
     expect(b64(again.root)).toBe(b64(fake.createdItems[1].root));
     expect(fake.deleted).toEqual([a.latest]);
+    expect(fake.updated.length).toBe(0);
+  });
+
+  it('replace does not take a split-off series for its own replacement', async () => {
+    const { fake, g } = store();
+    const a = await g.createEvent({ ...ev('Standup'), rrule: 'FREQ=DAILY' });
+    const uid = JSON.parse(fake.created[0].content).uid;
+    await g.apply(a, { update: { ...ev('Standup'), uid, rrule: 'FREQ=DAILY;COUNT=2' }, create: { ...ev('New'), rrule: 'FREQ=DAILY' } });
+    const b = fake.createdItems[1];
+    fake.buckets.set(`successor.${b64(a.root)}`, [b]);
+    const updates = fake.updated.length;
+    const aNow = currentItem(get(g.items), a);
+    const next = await g.replace(aNow, { ...ev('Standup'), uid, rrule: 'FREQ=DAILY;COUNT=2' }, { edit: 'Creator', people: [] });
+    expect(fake.created.length).toBe(3);
+    expect(b64(next.root)).toBe(b64(fake.createdItems[2].root));
+    expect(JSON.parse(fake.created[2].content).uid).toBe(uid);
+    expect(fake.updated.length).toBe(updates);
+    expect(fake.deleted).toEqual([aNow.latest]);
+  });
+
+  it('a retry with a changed title ends with the new title', async () => {
+    const { fake, g } = store();
+    const a = await g.createEvent(ev('Standup'));
+    const realDelete = fake.deleteRecord.bind(fake);
+    let fails = 1;
+    fake.deleteRecord = async (h) => {
+      if (fails-- > 0) throw new Error('offline');
+      return realDelete(h);
+    };
+    await expect(g.replace(a, ev('Standup'), { edit: 'Creator', people: [] })).rejects.toThrow('offline');
+    fake.buckets.set(`successor.${b64(a.root)}`, [fake.createdItems[1]]);
+    const again = await g.replace(a, ev('Daily'), { edit: 'Creator', people: [peer] });
+    expect(fake.created.length).toBe(2);
+    expect(fake.updated.length).toBe(1);
+    expect(fake.updated[0].people).toEqual([peer]);
+    expect(JSON.parse(fake.updated[0].content)).toMatchObject({ title: 'Daily', replaces: b64(a.root) });
+    expect(JSON.parse(again.record.content).title).toBe('Daily');
+    expect(JSON.parse(get(g.items).get(b64(again.root))!.record.content).title).toBe('Daily');
   });
 
   it('replace refuses a record that someone else created', async () => {
