@@ -12,6 +12,8 @@
   export let item: Item;
   /** The occurrence key, for a repeating event. */
   export let occurrence: string | undefined;
+  /** Answers wait while the record is still arriving. */
+  export let disabled = false;
 
   const LABELS: Record<Status, string> = { accepted: 'Yes', maybe: 'Maybe', declined: 'No' };
   const CHOICES: Status[] = ['accepted', 'maybe', 'declined'];
@@ -80,7 +82,7 @@
       <span>Your answer:</span>
       <sl-button-group>
         {#each CHOICES as s}
-          <sl-button size="small" variant={mine === s ? 'primary' : 'default'} disabled={busy}
+          <sl-button size="small" variant={mine === s ? 'primary' : 'default'} disabled={busy || disabled}
             on:click={() => answer(s)}>{LABELS[s]}</sl-button>
         {/each}
       </sl-button-group>

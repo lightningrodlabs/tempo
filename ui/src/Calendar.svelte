@@ -84,7 +84,7 @@
         const sx = toScheduleX(ci, tz) as any;
         const group = calendar.group(ci.groupId)!;
         const options: Record<string, unknown> = {};
-        if (!mayEdit(ci.item.record, group.client.myPubKey)) Object.assign(options, { disableDND: true, disableResize: true });
+        if (ci.item.provisional || !mayEdit(ci.item.record, group.client.myPubKey)) Object.assign(options, { disableDND: true, disableResize: true });
         const classes: string[] = [];
         if (ci.myStatus === 'declined') classes.push('tempo-declined');
         if (ci.myStatus === 'maybe') classes.push('tempo-maybe');

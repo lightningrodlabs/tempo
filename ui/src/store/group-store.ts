@@ -110,7 +110,7 @@ export class GroupStore {
     const map = new Map(this.resolved);
     for (const [key, o] of this.overlays) {
       if (this.now() - o.at > OVERLAY_MS) this.dropOverlay(key);
-      else map.set(key, o.item);
+      else map.set(key, { ...o.item, provisional: true });
     }
     this._confirmed.set(new Map(this.resolved));
     this._items.set(map);

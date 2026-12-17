@@ -50,6 +50,20 @@ describe('GroupStore', () => {
     expect(titles(g)).toEqual(['old']);
   });
 
+  it('a signal item stays provisional up to the read that includes it', async () => {
+    const { fake, g } = store();
+    const newer = { ...makeItem(5, 2, ev('new')), latest: new Uint8Array(39).fill(6) };
+    g.mergeSignal([newer]);
+    expect([...get(g.items).values()][0].provisional).toBe(true);
+    expect(newer.provisional).toBeUndefined();
+    fake.buckets.set('event.2026-12', [makeItem(5, 1, ev('old'))]);
+    await g.loadMonths(['event.2026-12']);
+    expect([...get(g.items).values()][0].provisional).toBe(true);
+    fake.buckets.set('event.2026-12', [newer]);
+    await g.loadMonths(['event.2026-12']);
+    expect([...get(g.items).values()][0].provisional).toBeUndefined();
+  });
+
   it('a signal item written by someone other than the sender is dropped', () => {
     const { g } = store();
     const sender = new Uint8Array(39).fill(7);

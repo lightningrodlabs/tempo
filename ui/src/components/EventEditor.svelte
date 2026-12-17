@@ -63,7 +63,8 @@
   let error = '';
 
   $: group = calendar.group(groupId)!;
-  $: readOnly = draft.mode === 'edit' && !mayEdit(draft.item.record, group.client.myPubKey);
+  $: provisional = draft.mode === 'edit' && !!draft.item.provisional;
+  $: readOnly = draft.mode === 'edit' && (provisional || !mayEdit(draft.item.record, group.client.myPubKey));
   $: external = externalFrom(externalInput);
   $: candidate = {
     ...event,
@@ -200,7 +201,7 @@
     {/if}
 
     {#if draft.mode === 'edit'}
-      <Attendees {group} item={draft.item} occurrence={repeating ? draft.occurrence : undefined} />
+      <Attendees {group} item={draft.item} occurrence={repeating ? draft.occurrence : undefined} disabled={provisional} />
     {/if}
     {#key groupId}
       <PeopleField {group} bind:people bind:everyone bind:external={externalInput} disabled={readOnly}
@@ -227,6 +228,7 @@
     <sl-input label="Tags (comma separated)" value={tagsText} disabled={readOnly}
       on:sl-input={on((v) => (tagsText = v))}></sl-input>
 
+    {#if provisional}<div class="rule">This change is still arriving. You can edit it in a moment.</div>{/if}
     {#if error}<div class="error">{error}</div>{/if}
   </div>
 
