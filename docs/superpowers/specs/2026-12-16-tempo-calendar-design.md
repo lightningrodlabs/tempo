@@ -1,0 +1,347 @@
+# Tempo calendar design
+
+Date: 2026-12-16. Status: approved 2026-12-16.
+
+## Intent
+
+Tempo is a group calendar for Moss. The aim is a calendar that people prefer
+to Google Calendar for real work, even though Google holds their existing
+data. The first users are the Holochain and Moss developers.
+
+A person is in several Moss groups. The main screen of Tempo is one merged
+calendar across all of those groups. A calendar for one group alone is the
+secondary screen.
+
+## Goals
+
+1. Events that you can create, read, change, delete, drag, resize and duplicate.
+2. All-day events and repeating events with the usual repeat rules.
+3. Time zone awareness.
+4. A merged view across groups, with reading and writing in that view.
+5. Invited people who answer accept, decline or maybe.
+6. A per-event rule for who can change or delete the event. The DNA enforces it.
+7. Blocked time with levels, for example "absolute" and "prefer not". Working
+   hours are one category of blocked time.
+8. A "busy" copy of your time into your other groups, without details.
+9. "Find a time" for a set of invited people.
+10. Toggles that show or hide other people's events, by group and by person.
+11. Free tags on events. Tags do the work of named calendars.
+12. Moss notifications: "you are scheduled" and reminders before an event.
+13. Live updates through signals.
+14. Moss assets: an event, and a calendar view (month, week, 3 days, day).
+15. Moss search.
+16. Assets attached to an event, as an embed or as a link. A Presence room
+    link is one such asset.
+17. One-time import and export of iCalendar (`.ics`) files.
+
+## Non-goals for this design
+
+- Google Calendar sync. It needs the Moss login service, which is a separate
+  project. See "Later work".
+- Sending invitations to people outside Moss. The data model has a place for
+  them. See "External invited people".
+- A live calendar feed link for other apps.
+- The mobile and standalone app. That is milestone 2. The Tauri shell exists
+  and the current clone manager stays as it is.
+- Comments on events. Use an attached asset.
+- Week numbers.
+- Events that belong to no group. A person uses a group named "Me".
+
+## Anti-goals
+
+- A new DNA for each new feature. A DNA change forces each group to move its
+  data.
+- Event details that leak from one group into another group.
+- A merged view that can do less than the single group view.
+
+## Constraints
+
+- Holochain 0.7 (hdi 0.8.1, hdk 0.7.1) and Moss 0.16 (`@theweave/api` 0.7).
+- One Tempo instance per Moss group. Each instance is one cell with its own
+  DHT. An event belongs to exactly one instance. Moss can share one instance
+  with several groups (`appletInfo().groupsHashes` is a list). The UI then
+  shows the instance under the first group that it knows.
+- In Moss, Tempo uses only the provisioned cell of each instance. The clone
+  manager is for use outside Moss only. (Confirmed.)
+- Moss gives a Tool the clients for all of its instances only in the
+  cross-group view (`RenderInfo` type `cross-group-view`, field `applets`).
+  A Tool turns that view on with `"crossGroupView": true` in
+  `ui/weave.config.json`.
+- A person has the same agent key in each group.
+- A Tool sends Moss notifications from its own UI with
+  `weaveClient.notifyFrame`. Moss accepts that call only from the frame of
+  one instance. In the cross-group view the call throws.
+- The cross-group `applets` map gives only `appletClient` and
+  `profilesClient` for each instance. The group name and icon come from
+  `appletInfo()` and `groupProfile()`.
+- The UI stays on Svelte and Schedule-X.
+
+## Approaches
+
+Three shapes for the DNA were considered.
+
+- A. One generic record type. The DNA knows a kind name, an edit rule, a list
+  of people and a JSON content text. New features need no new DNA. The DNA
+  cannot reject content that makes no sense, so the UI must skip bad records.
+- B. Typed entries for event, response and busy block, with checked time
+  fields. Stronger guarantees. Each new kind of data needs a new DNA and a
+  data migration.
+- C. One shared document per calendar, as Syn-based tools do. Live
+  co-editing. The DNA cannot enforce a per-event edit rule.
+
+Eric chose A. The reason is flexibility: the event format is JSON with
+minimal requirements.
+
+## Design
+
+### Integrity zome
+
+One entry type:
+
+```rust
+pub struct Record {
+    pub kind: String,            // "event", "response", "busy", "block", ...
+    pub creator: AgentPubKey,    // the author of the first revision
+    pub edit: EditRule,
+    pub people: Vec<AgentPubKey>,
+    pub content: String,         // JSON text
+}
+
+pub enum EditRule {
+    Creator,   // only the creator
+    People,    // the creator and the agents in `people`
+    Anyone,    // any member of the group
+}
+```
+
+Validation of a create:
+
+- `creator` is the author of the action.
+- `kind` is 1 to 64 characters.
+- `content` parses as JSON and is at most 64 KB.
+- `people` has at most 256 entries.
+
+Validation of an update. The update points at the revision that the editor
+last saw (a chain of updates, not a flat list on the first revision). Call
+that revision `prev`.
+
+- `kind`, `creator` and `edit` equal those of `prev`. Nobody can change the
+  edit rule. To change it, delete the record and create a new one.
+- The create rules for `content` and `people` hold.
+- The author is `creator`, or `edit` is `Anyone`, or `edit` is `People` and
+  the author is in `prev.people`.
+
+A person who has the edit right can change `people` and `content`.
+
+Validation of a delete: the same author check, against the revision that the
+delete points at.
+
+Known limit of validation: the author of an update or delete picks the
+revision that it points at. A person removed from `people` can still write
+a valid update or delete against an older revision in which they were
+listed. Validation cannot prevent this fork. The
+coordinator resolves it at read time. See `get_bucket`.
+
+Two link types:
+
+- `Bucket`: from a path anchor to the first revision of a record. A bucket is
+  a short text that the coordinator turns into a path. The link target must
+  be a `Record` create action. Only the author of a link can delete it.
+- `Related`: from the first revision of one record to the first revision of
+  another. The tag holds the kind of the target.
+
+### Coordinator zome
+
+Generic functions. The coordinator has no knowledge of the kinds.
+
+- `create_record({ record, buckets, related_to })` creates the record and its
+  links, and returns the action hash.
+- `update_record({ previous, record, add_buckets })`.
+- `delete_record(revision_hash)`.
+- `get_bucket(bucket)` returns, for each linked record, the latest revision
+  with: first revision hash, latest revision hash, last author, timestamp,
+  the `Record`, and a deleted flag. To find the latest revision, the
+  coordinator walks the update chain from the first revision. At a fork, an
+  update by the creator wins over all other updates. Between other updates,
+  the newest timestamp wins. So when the creator removes a person, a later
+  update by that person against the older revision loses. A delete counts only if the
+  creator wrote it, or if it points at a revision on the winning path.
+  (Confirmed.)
+- `get_related({ base, kind })` returns the same shape.
+- `notify({ peers, payload })` sends a remote signal, and
+  `recv_remote_signal` emits it to the UI. This is the pattern of
+  `../whatsnext/dnas/whatsnext/zomes/coordinator/whatsnext/src/signals.rs`.
+  The UI gives the list of peers.
+
+### Buckets
+
+Buckets are plain text made by the UI:
+
+- `<kind>.<YYYY-MM>`: one for each UTC month that a non-repeating item
+  touches.
+- `<kind>.repeating`: for each repeating item.
+- `invited.<agent key>`: for each agent in `people` of an event. The UI reads
+  its own bucket to find new invitations.
+
+When an item moves to another month, the editor adds the new bucket. Old
+bucket links stay. The UI filters each record by its real dates, so a stale
+link does no harm.
+
+### Content of each kind
+
+Each content has `"v": 1`. A reader skips a record that it cannot decode.
+A writer keeps fields that it does not know.
+
+`event`:
+
+- `title`, `description`, `location`, `tags` (list of text).
+- Timed: `start` and `end` as local date-times, and `tz` as an IANA zone
+  name. All-day: `allDay: true` with `start` and `end` as dates and no zone.
+- `rrule`: an iCalendar RRULE text. `exdates`: removed occurrences.
+  `overrides`: a map from an occurrence start to changed fields, for "this
+  occurrence only".
+- `assets`: a list of `{ wal, mode }` where `mode` is `embed` or `link`.
+- `external`: a list of `{ name, contact }` for invited people outside Moss.
+- `reminders`: a list of minutes before the start. The default is `[10]`.
+- The invited Moss people are `Record.people`. The edit rule is `Record.edit`.
+- `everyone: true` invites each member of the group, for example for a
+  standup. Such an event has no `invited.<agent>` buckets. The UI finds it
+  through the month and repeating buckets. (Confirmed.)
+
+`response`: `{ event, status, occurrence? }` where `status` is `accepted`,
+`declined` or `maybe`. Each invited person creates their own response with
+`EditRule::Creator`, linked `Related` from the event.
+
+`block`: blocked time for one person. `{ start, end, tz, rrule?, level,
+category }`. `level` is `absolute` or `prefer-not`, and more levels can be
+added. `category` is free text. `working-hours` is the category for working
+hours, and it means that the time outside it is blocked. A person writes a
+block in any one group, for example "Me". The busy copy carries it to the
+other groups.
+
+`busy`: the copy of a person's time from another group. `{ start, end, tz,
+rrule?, level, outside?, source, group? }`. A copy of an event has level
+`absolute`, or `tentative` if the person answered maybe or did not answer. A
+copy of a block keeps its level. `outside: true` marks a copy of working
+hours: the time outside it is blocked. The category is not copied. `source` is an opaque id, so that the
+writer can find and update its own copies. Other people must not be able to
+derive the source event from it. `group` is the name of the source group. If
+the person turns that setting on, `group` is present.
+
+### Time zones
+
+A timed event keeps wall time plus a zone, so a weekly 10:00 meeting stays at
+10:00 in its zone across daylight saving changes. The UI shows each event in
+the viewer's zone. An all-day event is a date and does not shift.
+
+### Merged view and single group view
+
+- Applet main view: the calendar of one group.
+- Cross-group main view: the merged calendar. It reads each instance in
+  `renderInfo.applets`, and colors events by group. A new event needs a
+  target group. The view remembers the last group used.
+- Both views use the same components and the same store code. A store takes
+  one cell client. The merged view holds one store per group.
+
+### Visibility toggles
+
+The viewer can hide or show events by group and by person. One person has
+one toggle across groups, because the agent key is the same. The toggles are
+saved on the device. They change only the viewer's own screen.
+
+### Busy copy
+
+The merged view computes it, because only that view has all clients. So a
+person's busy copies are as fresh as their last visit to the merged view.
+
+For each group G where the setting is on (the default is on):
+
+1. Collect the person's time in all other groups: events that they created
+   or were invited to and did not decline, and their `block` records.
+2. Compare that set with the person's own `busy` records in G, matched by
+   `source`.
+3. Create, update or delete `busy` records in G to match.
+
+A busy record shows only the time and the level, unless the person turns on
+"show the group name".
+
+### Find a time
+
+For an event in group G and a set of invited people, the UI collects for each
+person, in G: their events (created, or invited and not declined), their
+`busy` records and their `block` records. It shows the result as one lane per
+person and suggests free slots.
+
+### Notifications
+
+- "You are scheduled": when the UI sees an event with the viewer in
+  `people` that it did not see before, from a signal or from the
+  `invited.<agent>` bucket.
+- Reminder: a timer in the UI fires at each reminder time of the viewer's
+  coming events.
+- The frame of each instance sends the notifications for its own group,
+  because `notifyFrame` throws in the cross-group view.
+- The UI records what it already sent on the device, because several frames
+  of one instance can run.
+
+### Moss integration
+
+- `weave.config.json` with `crossGroupView: true`.
+- Assets: a WAL to an event record opens the event card. A WAL to the
+  calendar itself with a context `{ view, date? }` opens a calendar view,
+  where `view` is `month`, `week`, `3days` or `day`.
+- `getAssetInfo`, `search` and `searchAssets` in `ui/src/we.ts`.
+- A creatable named "Event".
+- Attached assets use the Moss asset picker and the Moss embed element.
+
+### Import and export
+
+Export writes the events that the viewer selected (a group, or the current
+filter) to one `.ics` file. Import reads one `.ics` file into a group that
+the viewer picks. Both are one-time actions.
+
+### External invited people
+
+An event can list people outside Moss in `content.external`. This design only
+stores and shows them. Sending them an invitation, for example a Presence
+room code, needs the Moss service in "Later work". No DNA change is needed
+for that step.
+
+## Phases
+
+1. Core. The DNA, signals, single group view, merged view, create, change,
+   delete, drag, resize, duplicate, all-day events, time zones, tags.
+2. Repeating events, invited people and responses, edit rule in the UI,
+   notifications.
+3. Blocked time, busy copy, visibility toggles, find a time.
+4. Moss assets, search, attached assets, import and export.
+
+Each phase gets its own implementation plan.
+
+## Tests
+
+- Tryorama: each validation rule, with the full table of edit rule against
+  author for update and delete. The bucket and related links. Signals.
+- Vitest: repeat expansion, time zone conversion, busy copy reconcile, find a
+  time, import and export. Keep that logic in plain TypeScript modules, as
+  `../whatsnext/ui/src` does.
+
+## Left to the builder
+
+- The libraries for RRULE expansion and for iCalendar files.
+- Whether Schedule-X plugins cover drag, resize and repeat display, or the
+  UI must do part of it.
+- The layout of the event card, the find-a-time screen and the settings.
+- The exact form of `busy.source`.
+- Whether to move the UI from Svelte 4 to Svelte 5. If nothing blocks,
+  stay on Svelte 4.
+
+## Later work
+
+- Moss login service: a general sign-in to outside services for one person,
+  held by Moss and offered to Tools. It needs its own design.
+- Google Calendar on top of that service: first a read-only merge in the UI,
+  then full sync. A later setting says which groups count as "me" for Google.
+- Sending invitations to external people through a Moss service.
+- A live feed link through a service.
+- Milestone 2: the mobile and standalone app.
