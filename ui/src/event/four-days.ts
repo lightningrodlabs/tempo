@@ -5,15 +5,37 @@ export const FOUR_DAYS = 'four-days';
 const N = 4;
 
 /**
- * A rolling 4-day view. Schedule-X has none: it draws the selected day and the
- * next three with the week view's grid, which syncWeekGrid points at those days.
+ * The app as the week grid of the 4-day view sees it: weeks start on the given date and
+ * have 4 days. It inherits everything else, so the real configuration never changes.
  */
+export function fourDayApp($app: any): any {
+  const timeUnitsImpl = Object.create($app.timeUnitsImpl);
+  timeUnitsImpl.getWeekFor = (date: Temporal.PlainDate | Temporal.ZonedDateTime) => {
+    const first = 'toPlainDate' in date ? date.toPlainDate() : date;
+    const tz = $app.config.timezone.value;
+    return Array.from({ length: 7 }, (_, i) => first.add({ days: i }).toZonedDateTime(tz));
+  };
+  const config = Object.create($app.config);
+  Object.defineProperty(config, 'weekOptions', {
+    value: {
+      get value() {
+        return { ...$app.config.weekOptions.value, nDays: N };
+      },
+    },
+  });
+  const app = Object.create($app);
+  Object.defineProperty(app, 'timeUnitsImpl', { value: timeUnitsImpl });
+  Object.defineProperty(app, 'config', { value: config });
+  return app;
+}
+
+/** A rolling 4-day view. Schedule-X has none, so it reuses the week grid through fourDayApp. */
 export function createViewFourDays() {
-  const week = createViewWeek() as any;
+  const WeekWrapper = (createViewWeek() as any).Component;
   return createPreactView({
     name: FOUR_DAYS,
-    label: '4 days',
-    Component: week.Component,
+    label: '4 days',
+    Component: (props: any) => WeekWrapper({ ...props, $app: fourDayApp(props.$app) }),
     setDateRange: (config: any) => ({
       start: setRangeForDay(config).start,
       end: setRangeForDay({ ...config, date: config.date.add({ days: N - 1 }) }).end,
@@ -23,18 +45,4 @@ export function createViewFourDays() {
     backwardForwardFn: (date: Temporal.PlainDate, n: number) => date.add({ days: n }),
     backwardForwardUnits: N,
   } as any);
-}
-
-/**
- * The week grid shows weekOptions.nDays days from firstDayOfWeek. In the 4-day view
- * those follow the range; in every other view they go back to a normal week.
- */
-export function syncWeekGrid($app: any, firstDayOfWeek: number): void {
-  const four = $app.calendarState.view.value === FOUR_DAYS;
-  const start = $app.calendarState.range.value?.start;
-  const first = four && start ? start.dayOfWeek : firstDayOfWeek;
-  const nDays = four ? N : 7;
-  const config = $app.config;
-  if (config.firstDayOfWeek.value !== first) config.firstDayOfWeek.value = first;
-  if (config.weekOptions.value.nDays !== nDays) config.weekOptions.value = { ...config.weekOptions.value, nDays };
 }

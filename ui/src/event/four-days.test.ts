@@ -1,16 +1,7 @@
 import 'temporal-polyfill/global';
 import { describe, expect, it } from 'vitest';
 import { Temporal } from 'temporal-polyfill';
-import { createViewFourDays, FOUR_DAYS, syncWeekGrid } from './four-days';
-
-const signal = <T>(value: T) => ({ value });
-
-function fakeApp(view: string, start: Temporal.ZonedDateTime) {
-  return {
-    calendarState: { view: signal(view), range: signal({ start, end: start }) },
-    config: { firstDayOfWeek: signal(1), weekOptions: signal({ nDays: 7, gridHeight: 1600 }) },
-  };
-}
+import { createViewFourDays, fourDayApp } from './four-days';
 
 describe('4 days view', () => {
   const view = createViewFourDays();
@@ -30,19 +21,28 @@ describe('4 days view', () => {
     expect(view.backwardForwardFn(Temporal.PlainDate.from('2026-12-17'), 4).toString()).toBe('2026-12-21');
   });
 
-  it('points the week grid at its first day', () => {
-    const app = fakeApp(FOUR_DAYS, Temporal.ZonedDateTime.from('2026-12-17T00:00[UTC]'));
-    syncWeekGrid(app as any, 1);
-    expect(app.config.firstDayOfWeek.value).toBe(4);
+  it('gives the week grid a 4-day week from the selected day', () => {
+    const real = {
+      config: { weekOptions: { value: { nDays: 7, gridHeight: 1600 } }, timezone: { value: 'UTC' } },
+      timeUnitsImpl: { getWeekFor: () => [], getMonthsFor: () => 'months' },
+      translate: () => 'x',
+    };
+    const app = fourDayApp(real);
+    const week = app.timeUnitsImpl.getWeekFor(Temporal.PlainDate.from('2026-12-17'));
+    expect(week[0].toPlainDate().toString()).toBe('2026-12-17');
     expect(app.config.weekOptions.value).toEqual({ nDays: 4, gridHeight: 1600 });
+    expect(app.config.timezone.value).toBe('UTC');
+    expect(app.timeUnitsImpl.getMonthsFor()).toBe('months');
+    expect(app.translate()).toBe('x');
   });
 
-  it('gives other views back the normal week', () => {
-    const app = fakeApp('week', Temporal.ZonedDateTime.from('2026-12-17T00:00[UTC]'));
-    app.config.firstDayOfWeek.value = 4;
-    app.config.weekOptions.value = { nDays: 4, gridHeight: 1600 };
-    syncWeekGrid(app as any, 1);
-    expect(app.config.firstDayOfWeek.value).toBe(1);
-    expect(app.config.weekOptions.value.nDays).toBe(7);
+  it('leaves the real configuration alone', () => {
+    const real = {
+      config: { weekOptions: { value: { nDays: 7 } }, timezone: { value: 'UTC' } },
+      timeUnitsImpl: { getWeekFor: () => [] },
+    };
+    fourDayApp(real).timeUnitsImpl.getWeekFor(Temporal.PlainDate.from('2026-12-17'));
+    expect(real.config.weekOptions.value.nDays).toBe(7);
+    expect(real.timeUnitsImpl.getWeekFor()).toEqual([]);
   });
 });
