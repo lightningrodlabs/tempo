@@ -1,0 +1,66 @@
+import { Temporal } from 'temporal-polyfill';
+import type { EventContent } from './model';
+
+export type Point = Temporal.ZonedDateTime | Temporal.PlainDate;
+
+export function isValidZone(tz: string): boolean {
+  try {
+    Temporal.Now.zonedDateTimeISO(tz);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The event in its own zone, or as dates if it is all-day. End is exclusive. */
+export function eventRange(e: EventContent): { start: Point; end: Point } {
+  if (e.allDay) {
+    return { start: Temporal.PlainDate.from(e.start), end: Temporal.PlainDate.from(e.end) };
+  }
+  const tz = e.tz!;
+  return {
+    start: Temporal.PlainDateTime.from(e.start).toZonedDateTime(tz),
+    end: Temporal.PlainDateTime.from(e.end).toZonedDateTime(tz),
+  };
+}
+
+/** The event as the viewer sees it. All-day events stay dates. */
+export function toViewer(e: EventContent, viewerTz: string): { start: Point; end: Point } {
+  const r = eventRange(e);
+  if (e.allDay) return r;
+  return {
+    start: (r.start as Temporal.ZonedDateTime).withTimeZone(viewerTz),
+    end: (r.end as Temporal.ZonedDateTime).withTimeZone(viewerTz),
+  };
+}
+
+const monthKey = (kind: string, y: number, m: number) => `${kind}.${y}-${String(m).padStart(2, '0')}`;
+
+function monthsBetween(kind: string, first: Temporal.PlainDate, last: Temporal.PlainDate): string[] {
+  const out: string[] = [];
+  let ym = Temporal.PlainYearMonth.from({ year: first.year, month: first.month });
+  const end = Temporal.PlainYearMonth.from({ year: last.year, month: last.month });
+  while (Temporal.PlainYearMonth.compare(ym, end) <= 0) {
+    out.push(monthKey(kind, ym.year, ym.month));
+    ym = ym.add({ months: 1 });
+  }
+  return out;
+}
+
+/** The `<kind>.<YYYY-MM>` buckets of each UTC month the event touches. The end is exclusive. */
+export function bucketsFor(kind: string, e: EventContent): string[] {
+  const r = eventRange(e);
+  if (e.allDay) {
+    const start = r.start as Temporal.PlainDate;
+    const last = (r.end as Temporal.PlainDate).subtract({ days: 1 });
+    return monthsBetween(kind, start, last);
+  }
+  const start = (r.start as Temporal.ZonedDateTime).withTimeZone('UTC');
+  const last = (r.end as Temporal.ZonedDateTime).subtract({ nanoseconds: 1 }).withTimeZone('UTC');
+  return monthsBetween(kind, start.toPlainDate(), last.toPlainDate());
+}
+
+/** The buckets of each month from `from` to `to`, both included. */
+export function monthBuckets(kind: string, from: Temporal.PlainDate, to: Temporal.PlainDate): string[] {
+  return monthsBetween(kind, from, to);
+}

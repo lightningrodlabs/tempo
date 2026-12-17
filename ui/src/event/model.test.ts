@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { parseEvent, serializeEvent } from './model';
+
+const timed = { v: 1, title: 'Standup', tags: [], start: '2026-12-17T10:00', end: '2026-12-17T10:30', tz: 'Europe/Berlin' };
+const allDay = { v: 1, title: 'Offsite', tags: ['team'], allDay: true, start: '2026-12-17', end: '2026-12-18' };
+
+describe('parseEvent', () => {
+  it('accepts a timed and an all-day event', () => {
+    expect(parseEvent(JSON.stringify(timed))?.title).toBe('Standup');
+    expect(parseEvent(JSON.stringify(allDay))?.allDay).toBe(true);
+  });
+
+  it('defaults missing tags to an empty list', () => {
+    const { tags, ...noTags } = timed;
+    expect(parseEvent(JSON.stringify(noTags))?.tags).toEqual([]);
+  });
+
+  it.each([
+    ['not JSON', '{"v":'],
+    ['wrong version', JSON.stringify({ ...timed, v: 2 })],
+    ['missing title', JSON.stringify({ ...timed, title: undefined })],
+    ['bad zone', JSON.stringify({ ...timed, tz: 'Mars/Base' })],
+    ['missing zone', JSON.stringify({ ...timed, tz: undefined })],
+    ['bad date', JSON.stringify({ ...timed, start: 'tomorrow' })],
+    ['end before start', JSON.stringify({ ...timed, end: '2026-12-17T09:00' })],
+    ['end equal to start', JSON.stringify({ ...timed, end: timed.start })],
+    ['all-day end equal to start', JSON.stringify({ ...allDay, end: allDay.start })],
+  ])('rejects %s', (_name, json) => {
+    expect(parseEvent(json)).toBeUndefined();
+  });
+});
+
+describe('serializeEvent', () => {
+  it('keeps fields it does not know from the previous content', () => {
+    const prev = JSON.stringify({ ...timed, futureField: 42 });
+    const next = JSON.parse(serializeEvent({ ...timed, title: 'Retro' }, prev));
+    expect(next.futureField).toBe(42);
+    expect(next.title).toBe('Retro');
+  });
+
+  it('drops zone from an all-day event', () => {
+    const out = JSON.parse(serializeEvent({ ...allDay, tz: 'Europe/Berlin' } as any));
+    expect(out.tz).toBeUndefined();
+  });
+});

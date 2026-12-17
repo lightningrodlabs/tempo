@@ -1,0 +1,116 @@
+import {
+  SignalType,
+  type ActionHash,
+  type AgentPubKey,
+  type AppClient,
+  type CellId,
+} from '@holochain/client';
+import { toPlain } from '../plain';
+
+export type EditRule = 'Creator' | 'People' | 'Anyone';
+
+export interface TempoRecord {
+  kind: string;
+  creator: AgentPubKey;
+  edit: EditRule;
+  people: AgentPubKey[];
+  content: string;
+}
+
+/** One record as the zome resolves it: the winning revision of its update tree. */
+export interface Item {
+  root: ActionHash;
+  latest: ActionHash;
+  author: AgentPubKey;
+  /** Microseconds since the epoch. */
+  timestamp: number;
+  record: TempoRecord;
+  deleted: boolean;
+}
+
+export type TempoSignal = { type: 'Changed'; items: Item[] };
+
+export type CellRef = { role_name: string } | { cell_id: CellId };
+
+export interface CreateInput {
+  kind: string;
+  edit: EditRule;
+  people: AgentPubKey[];
+  content: string;
+  buckets: string[];
+  related_to: ActionHash[];
+}
+
+export interface UpdateInput {
+  root: ActionHash;
+  previous: ActionHash;
+  people: AgentPubKey[];
+  content: string;
+  add_buckets: string[];
+}
+
+const ZOME_NAME = 'tempo';
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  return a.length === b.length && a.every((x, i) => x === b[i]);
+}
+
+/** The tempo zome of one cell. */
+export class TempoClient {
+  constructor(
+    public client: AppClient,
+    public cell: CellRef,
+  ) {}
+
+  get myPubKey(): AgentPubKey {
+    return this.client.myPubKey;
+  }
+
+  private call<T>(fn_name: string, payload: unknown): Promise<T> {
+    return this.client.callZome({
+      ...this.cell,
+      zome_name: ZOME_NAME,
+      fn_name,
+      // Moss clones the payload across an iframe bridge, which fails on proxies.
+      payload: toPlain(payload),
+    } as any) as Promise<T>;
+  }
+
+  createRecord(input: CreateInput): Promise<Item> {
+    return this.call('create_record', input);
+  }
+
+  updateRecord(input: UpdateInput): Promise<Item> {
+    return this.call('update_record', input);
+  }
+
+  deleteRecord(revision: ActionHash): Promise<void> {
+    return this.call('delete_record', revision);
+  }
+
+  getItem(root: ActionHash): Promise<Item | null> {
+    return this.call('get_item', root);
+  }
+
+  getBucket(bucket: string): Promise<Item[]> {
+    return this.call('get_bucket', bucket);
+  }
+
+  notify(peers: AgentPubKey[], signal: TempoSignal): Promise<void> {
+    return this.call('notify', { peers, signal });
+  }
+
+  /** Calls `cb` for each Changed signal of this cell's tempo zome. Returns the unsubscribe function. */
+  onSignal(cb: (signal: TempoSignal) => void): () => void {
+    return this.client.on('signal', (signal: any) => {
+      if (signal.type !== SignalType.App) return;
+      const value = signal.value;
+      if (value.zome_name !== ZOME_NAME) return;
+      if ('cell_id' in this.cell && value.cell_id && !sameBytes(value.cell_id[0], this.cell.cell_id[0])) return;
+      const payload = value.payload;
+      if (payload && typeof payload === 'object' && payload.type === 'Changed' && Array.isArray(payload.items)) {
+        cb(payload as TempoSignal);
+      }
+    }) as unknown as () => void;
+  }
+}

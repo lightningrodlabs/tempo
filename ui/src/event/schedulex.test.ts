@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { Temporal } from 'temporal-polyfill';
+import { fromScheduleX, idOf, parseId, toScheduleX } from './schedulex';
+import type { EventContent } from './model';
+import type { Item } from '../tempo/client';
+
+const root = new Uint8Array(39).fill(7);
+const item = (content: EventContent): Item =>
+  ({ root, latest: root, author: root, timestamp: 1, deleted: false, record: { kind: 'event', creator: root, edit: 'Anyone', people: [], content: JSON.stringify(content) } }) as unknown as Item;
+const oneDay: EventContent = { v: 1, title: 'Off', tags: [], allDay: true, start: '2026-12-17', end: '2026-12-18' };
+const nyTimed: EventContent = { v: 1, title: 'Call', tags: [], start: '2026-12-17T10:00', end: '2026-12-17T11:00', tz: 'America/New_York' };
+
+describe('toScheduleX', () => {
+  it('gives an inclusive end for a one-day all-day event', () => {
+    const sx = toScheduleX({ groupId: 'g1', item: item(oneDay), event: oneDay }, 'Europe/Berlin');
+    expect(sx.start.toString()).toBe('2026-12-17');
+    expect(sx.end.toString()).toBe('2026-12-17');
+    expect(sx.calendarId).toBe('g1');
+  });
+
+  it('shows a timed event in the viewer zone', () => {
+    const sx = toScheduleX({ groupId: 'g1', item: item(nyTimed), event: nyTimed }, 'Europe/Berlin');
+    expect((sx.start as Temporal.ZonedDateTime).toPlainTime().toString()).toBe('16:00:00');
+  });
+});
+
+describe('fromScheduleX', () => {
+  it('moves an all-day event by dates only', () => {
+    const d = Temporal.PlainDate.from('2026-12-20');
+    const out = fromScheduleX(oneDay, { start: d, end: d });
+    expect(out).toMatchObject({ allDay: true, start: '2026-12-20', end: '2026-12-21' });
+    expect(out.tz).toBeUndefined();
+  });
+
+  it('keeps the event zone when dragged in another zone', () => {
+    const start = Temporal.ZonedDateTime.from('2026-12-17T17:00[Europe/Berlin]');
+    const out = fromScheduleX(nyTimed, { start, end: start.add({ hours: 1 }) });
+    expect(out).toMatchObject({ start: '2026-12-17T11:00', end: '2026-12-17T12:00', tz: 'America/New_York' });
+  });
+});
+
+describe('ids', () => {
+  it('round-trips', () => {
+    const id = idOf('g1', root);
+    expect(parseId(id).groupId).toBe('g1');
+    expect(parseId(id).root).toBe(id.split('|')[1]);
+  });
+});

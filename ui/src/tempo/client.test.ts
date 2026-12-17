@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { SignalType, type AppClient } from '@holochain/client';
+import { TempoClient } from './client';
+
+function fakeClient() {
+  const calls: any[] = [];
+  let handler: ((s: any) => void) | undefined;
+  const client = {
+    myPubKey: new Uint8Array(39),
+    callZome: async (req: any) => {
+      calls.push(req);
+      return [];
+    },
+    on: (_e: string, cb: (s: any) => void) => {
+      handler = cb;
+      return () => {};
+    },
+  } as unknown as AppClient;
+  return { client, calls, emit: (s: any) => handler?.(s) };
+}
+
+describe('TempoClient', () => {
+  it('calls the tempo zome by role name', async () => {
+    const f = fakeClient();
+    const c = new TempoClient(f.client, { role_name: 'tempo' });
+    await c.getBucket('event.2026-12');
+    expect(f.calls[0]).toMatchObject({ role_name: 'tempo', zome_name: 'tempo', fn_name: 'get_bucket', payload: 'event.2026-12' });
+  });
+
+  it('passes only tempo signals of type Changed', () => {
+    const f = fakeClient();
+    const c = new TempoClient(f.client, { role_name: 'tempo' });
+    const got: any[] = [];
+    c.onSignal((s) => got.push(s));
+    f.emit({ type: SignalType.App, value: { zome_name: 'profiles', payload: { type: 'Changed', items: [] } } });
+    f.emit({ type: SignalType.App, value: { zome_name: 'tempo', payload: { type: 'Changed', items: [] } } });
+    f.emit({ type: SignalType.App, value: { zome_name: 'tempo', payload: 'junk' } });
+    expect(got.length).toBe(1);
+  });
+});
