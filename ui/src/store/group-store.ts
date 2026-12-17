@@ -34,6 +34,11 @@ const invited = (people: AgentPubKey[]) => people.map((a) => `invited.${encodeHa
 const sameKey = (a: AgentPubKey, b: AgentPubKey) => encodeHashToBase64(a) === encodeHashToBase64(b);
 
 /** The buckets of an event: the repeating bucket, or one per UTC month that it touches. */
+/** The copy of `item` that the store holds now, or `item` itself if the store no longer has its root. */
+export function currentItem(items: Map<string, Item>, item: Item): Item {
+  return items.get(encodeHashToBase64(item.root)) ?? item;
+}
+
 export function eventBuckets(e: EventContent): string[] {
   return isRepeating(e) ? [`${KIND}.repeating`] : bucketsFor(KIND, e);
 }

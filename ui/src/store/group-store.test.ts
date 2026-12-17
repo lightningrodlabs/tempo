@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
 import { encodeHashToBase64 } from '@holochain/client';
-import { GroupStore } from './group-store';
+import { GroupStore, currentItem } from './group-store';
 import { FakeTempo, makeItem } from './fake';
 import type { EventContent } from '../event/model';
 
@@ -62,6 +62,20 @@ describe('GroupStore', () => {
     fake.buckets.set('event.2026-12', [newer]);
     await g.loadMonths(['event.2026-12']);
     expect([...get(g.items).values()][0].provisional).toBeUndefined();
+  });
+
+  it('a provisional item that becomes confirmed is reported as editable', async () => {
+    const { fake, g } = store();
+    const newer = { ...makeItem(5, 2, ev('new')), latest: new Uint8Array(39).fill(6) };
+    g.mergeSignal([newer]);
+    const opened = currentItem(get(g.items), newer);
+    expect(opened.provisional).toBe(true);
+    fake.buckets.set('event.2026-12', [newer]);
+    await g.loadMonths(['event.2026-12']);
+    const now = currentItem(get(g.items), opened);
+    expect(now.provisional).toBeUndefined();
+    expect(now.latest).toEqual(newer.latest);
+    expect(currentItem(new Map(), opened)).toBe(opened);
   });
 
   it('a signal item written by someone other than the sender is dropped', () => {

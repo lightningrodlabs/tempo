@@ -23,6 +23,7 @@
   import PeopleField from './PeopleField.svelte';
   import Attendees from './Attendees.svelte';
   import { mayEdit } from '../tempo/client';
+  import { currentItem } from '../store/group-store';
   import { isRepeating } from '../event/repeat';
   import { planDelete, planEdit, type Scope } from '../event/scope';
   import { formFromRule, ruleForSave, type RepeatForm } from '../event/repeat-form';
@@ -63,8 +64,11 @@
   let error = '';
 
   $: group = calendar.group(groupId)!;
-  $: provisional = draft.mode === 'edit' && !!draft.item.provisional;
-  $: readOnly = draft.mode === 'edit' && (provisional || !mayEdit(draft.item.record, group.client.myPubKey));
+  $: items = group.items;
+  /** The store's copy of the edited record, so a read that confirms it unlocks the editor. */
+  $: item = draft.mode === 'edit' ? currentItem($items, draft.item) : undefined;
+  $: provisional = !!item?.provisional;
+  $: readOnly = !!item && (provisional || !mayEdit(item.record, group.client.myPubKey));
   $: external = externalFrom(externalInput);
   $: candidate = {
     ...event,
@@ -119,7 +123,7 @@
     }
     run(async () => {
       if (draft.mode === 'edit') {
-        await group.updateEvent(draft.item, single(withRule), people);
+        await group.updateEvent(item!, single(withRule), people);
       } else {
         localStorage.setItem(LAST_GROUP, groupId);
         await group.createEvent(single(withRule), { edit, people });
@@ -132,17 +136,18 @@
       asking = 'delete';
       return;
     }
-    run(async () => draft.mode === 'edit' && group.deleteEvent(draft.item));
+    run(async () => item && group.deleteEvent(item));
   }
 
   function withScope(e: CustomEvent<Scope>) {
     const action = asking;
     asking = undefined;
     if (draft.mode !== 'edit') return;
-    const { item, occurrence } = draft;
+    const { occurrence } = draft;
+    const base = item!;
     const plan =
       action === 'delete' ? planDelete(draft.series, occurrence, e.detail) : planEdit(draft.series, occurrence, e.detail, withRule);
-    run(() => group.apply(item, plan, people));
+    run(() => group.apply(base, plan, people));
   }
 
   function duplicate() {
@@ -200,8 +205,8 @@
       </sl-select>
     {/if}
 
-    {#if draft.mode === 'edit'}
-      <Attendees {group} item={draft.item} occurrence={repeating ? draft.occurrence : undefined} disabled={provisional} />
+    {#if draft.mode === 'edit' && item}
+      <Attendees {group} {item} occurrence={repeating ? draft.occurrence : undefined} disabled={provisional} />
     {/if}
     {#key groupId}
       <PeopleField {group} bind:people bind:everyone bind:external={externalInput} disabled={readOnly}
