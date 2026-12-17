@@ -18,6 +18,9 @@ export class CalendarStore {
   /** The instants the view shows, padded. Repeating events expand over it. */
   range: Writable<{ from: Temporal.Instant; to: Temporal.Instant } | undefined> = writable(undefined);
 
+  /** The first and last dates of the buckets to read. */
+  private bounds: { first: Temporal.PlainDate; last: Temporal.PlainDate } | undefined;
+
   constructor(
     public groups: GroupStore[],
     public viewerTz: string,
@@ -62,11 +65,21 @@ export class CalendarStore {
   async setRange(from: Temporal.PlainDate, to: Temporal.PlainDate): Promise<void> {
     const first = from.subtract({ days: 1 });
     const last = to.add({ days: 1 });
+    this.bounds = { first, last };
     this.range.set({
       from: first.toZonedDateTime(this.viewerTz).toInstant(),
       to: last.add({ days: 1 }).toZonedDateTime(this.viewerTz).toInstant(),
     });
-    const buckets = [...monthBuckets('event', first, last), 'event.repeating'];
-    await Promise.all(this.groups.map((g) => Promise.all([g.loadMonths(buckets), g.loadMyResponses()])));
+    await Promise.all(this.groups.map((g) => g.refresh()));
+  }
+
+  /** Registers the buckets of the range in every group. Returns the function that stops it. */
+  watch(): () => void {
+    const interest = () => {
+      const r = this.bounds;
+      return r ? [...monthBuckets('event', r.first, r.last), 'event.repeating'] : [];
+    };
+    const stops = this.groups.map((g) => g.watch(interest));
+    return () => stops.forEach((s) => s());
   }
 }

@@ -182,12 +182,12 @@
   const unsubscribe = calendar.events.subscribe(show);
   // Redraw each minute, so events dim when they end.
   const redraw = setInterval(() => show(shown), 60_000);
-  const stops = calendar.groups.map((g) => g.start());
+  const stopWatch = calendar.watch();
   onDestroy(() => {
     unsubscribe();
     clearInterval(redraw);
     resize?.disconnect();
-    stops.forEach((s) => s());
+    stopWatch();
   });
 
   function onDuplicate(e: CustomEvent<EditorDraft>) {

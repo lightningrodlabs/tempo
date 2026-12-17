@@ -95,7 +95,7 @@ describe('Notifier', () => {
 
   it('an invitation that arrives only by signal is sent on the next tick', async () => {
     const { notifier, sent, invite, fake } = setup();
-    notifier['group'].start();
+    notifier['group'].watch(() => []);
     await notifier.refresh();
     await notifier.tick();
     const item = invite('Signal');

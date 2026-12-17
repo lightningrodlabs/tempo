@@ -8,6 +8,7 @@ import type { Plan } from '../event/scope';
 import { responsesOf, rootsOf, type Status } from '../event/response';
 import type { ActionHash } from '@holochain/client';
 import { covers } from './revision';
+import { coalesce, SIGNAL_GAP_MS } from './sync';
 
 /** The members of a group, as its profiles know them. */
 export interface Directory {
@@ -34,6 +35,13 @@ export function eventBuckets(e: EventContent): string[] {
 const OVERLAY_MS = 60_000;
 /** When to read a signaled record, in ms after the signal, until a read confirms it. */
 const CONFIRM_MS = [2_000, 10_000, 30_000, 55_000];
+/** How often a visible page reads every watched bucket. */
+const REFRESH_MS = 30_000;
+
+/** The callers of `refresh` that wait for the run that reads for them. */
+interface Waiters {
+  list: { resolve: () => void; reject: (e: unknown) => void }[];
+}
 
 /** The events of one group's Tempo cell. */
 export class GroupStore {
@@ -51,8 +59,22 @@ export class GroupStore {
   private seq = 0;
   /** The `seq` of the last own write of each root. */
   private written = new Map<string, number>();
-  /** Timers that publish again when an overlay expires. */
-  private expiry = new Set<ReturnType<typeof setTimeout>>();
+  /** The timer that publishes again when the overlay of a root expires. One per root. */
+  private expiry = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Items as reads and own writes resolved them, without signal items. */
+  private _confirmed: Writable<Map<string, Item>> = writable(new Map());
+  confirmed: Readable<Map<string, Item>> = this._confirmed;
+  /** Whether the page is on screen. Replaced in tests. */
+  visible: () => boolean = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
+
+  /** What each watcher reads. */
+  private interests = new Set<() => string[]>();
+  private stopSync: (() => void) | undefined;
+  private reader: ReturnType<typeof coalesce<Waiters>> | undefined;
+  /** Callers of `refresh` whose run has not started. */
+  private queued = new Set<Waiters>();
+  /** Timers that read signaled records until a read confirms them. */
+  private confirmTimers = new Set<ReturnType<typeof setTimeout>>();
 
   constructor(
     public meta: GroupMeta,
@@ -68,10 +90,17 @@ export class GroupStore {
   private publish(): void {
     const map = new Map(this.resolved);
     for (const [key, o] of this.overlays) {
-      if (this.now() - o.at > OVERLAY_MS) this.overlays.delete(key);
+      if (this.now() - o.at > OVERLAY_MS) this.dropOverlay(key);
       else map.set(key, o.item);
     }
+    this._confirmed.set(new Map(this.resolved));
     this._items.set(map);
+  }
+
+  private dropOverlay(key: string): void {
+    this.overlays.delete(key);
+    clearTimeout(this.expiry.get(key));
+    this.expiry.delete(key);
   }
 
   /** Notes an own write, so reads that began before it do not undo it. */
@@ -92,7 +121,7 @@ export class GroupStore {
       if (since !== undefined && (this.written.get(key) ?? 0) > since) continue;
       this.resolved.set(key, item);
       const o = this.overlays.get(key);
-      if (o && covers(item, o.item)) this.overlays.delete(key);
+      if (o && covers(item, o.item)) this.dropOverlay(key);
     }
     this.publish();
   }
@@ -106,11 +135,14 @@ export class GroupStore {
       const shown = this.overlays.get(key);
       if (shown && covers(shown.item, item)) continue;
       this.overlays.set(key, { item, at: this.now() });
-      const t = setTimeout(() => {
-        this.expiry.delete(t);
-        this.publish();
-      }, OVERLAY_MS + 1);
-      this.expiry.add(t);
+      clearTimeout(this.expiry.get(key));
+      this.expiry.set(
+        key,
+        setTimeout(() => {
+          this.expiry.delete(key);
+          this.publish();
+        }, OVERLAY_MS + 1),
+      );
     }
     this.publish();
   }
@@ -223,7 +255,7 @@ export class GroupStore {
   }
 
   /** Whether a read returned a revision tree that includes `item`. */
-  private confirmed(item: Item): boolean {
+  private isConfirmed(item: Item): boolean {
     const have = this.resolved.get(encodeHashToBase64(item.root));
     return !!have && covers(have, item);
   }
@@ -232,12 +264,13 @@ export class GroupStore {
    * Reads each signaled root a few times, until a read returns it, so it does not drop when
    * its 60 s overlay ends. Gossip usually brings the record within seconds.
    */
-  private confirm(items: Item[], timers: Set<ReturnType<typeof setTimeout>>): void {
+  private confirm(items: Item[]): void {
+    const timers = this.confirmTimers;
     for (const item of items) {
       const attempt = (i: number) => {
         const t = setTimeout(async () => {
           timers.delete(t);
-          if (this.confirmed(item)) return;
+          if (this.isConfirmed(item)) return;
           try {
             const since = this.seq;
             const read = await this.client.getItem(item.root);
@@ -245,7 +278,7 @@ export class GroupStore {
           } catch (e) {
             console.warn('[Tempo] could not read a signaled record', e);
           }
-          if (!this.confirmed(item) && i + 1 < CONFIRM_MS.length) attempt(i + 1);
+          if (!this.isConfirmed(item) && i + 1 < CONFIRM_MS.length) attempt(i + 1);
         }, CONFIRM_MS[i] - (CONFIRM_MS[i - 1] ?? 0));
         timers.add(t);
       };
@@ -253,18 +286,91 @@ export class GroupStore {
     }
   }
 
-  /** Merges the items of incoming signals and reads them until confirmed. Returns the stop function. */
-  start(): () => void {
-    const timers = new Set<ReturnType<typeof setTimeout>>();
+  /** The buckets of every watcher, and the viewer's responses, without repeats. */
+  private buckets(): string[] {
+    const all = new Set<string>();
+    for (const interest of this.interests) interest().forEach((b) => all.add(b));
+    all.add(`response.${encodeHashToBase64(this.client.myPubKey)}`);
+    return [...all];
+  }
+
+  private async readAll(w: Waiters): Promise<void> {
+    this.queued.delete(w);
+    try {
+      const since = this.seq;
+      const results = await Promise.all(this.buckets().map((b) => this.client.getBucket(b)));
+      this.merge(results.flat(), since);
+      w.list.forEach((x) => x.resolve());
+    } catch (e) {
+      w.list.forEach((x) => x.reject(e));
+    }
+  }
+
+  private request(spaced: boolean): Promise<void> {
+    this.reader ??= coalesce<Waiters>(
+      (w) => this.readAll(w),
+      (a, b) => ({ list: [...a.list, ...b.list] }),
+      SIGNAL_GAP_MS,
+    );
+    return new Promise<void>((resolve, reject) => {
+      const w: Waiters = { list: [{ resolve, reject }] };
+      this.queued.add(w);
+      this.reader!.request(w, spaced);
+    });
+  }
+
+  /** One read of the buckets of all watchers and the viewer's responses. Calls are coalesced. */
+  refresh(): Promise<void> {
+    return this.request(false);
+  }
+
+  /**
+   * Registers the buckets that `interest` names (asked at each read). The first watch starts
+   * the signal subscription and the timed reads. The last unwatch stops them and every timer.
+   */
+  watch(interest: () => string[]): () => void {
+    this.interests.add(interest);
+    if (this.interests.size === 1) this.startSync();
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      this.interests.delete(interest);
+      if (this.interests.size === 0) this.stopSyncing();
+    };
+  }
+
+  private startSync(): void {
     const unsubscribe = this.client.onSignal((s) => {
       this.mergeSignal(s.items);
-      this.confirm(s.items, timers);
+      this.confirm(s.items);
+      if (this.visible()) this.request(true).catch((e) => console.warn('[Tempo] signal read failed', e));
     });
-    return () => {
-      unsubscribe();
-      timers.forEach(clearTimeout);
-      this.expiry.forEach(clearTimeout);
-      this.expiry.clear();
+    const timer = setInterval(() => {
+      if (this.visible()) this.refresh().catch((e) => console.warn('[Tempo] read failed', e));
+    }, REFRESH_MS);
+    const onVisible = () => {
+      if (this.visible()) this.refresh().catch((e) => console.warn('[Tempo] read failed', e));
     };
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
+    this.stopSync = () => {
+      unsubscribe();
+      clearInterval(timer);
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible);
+    };
+  }
+
+  private stopSyncing(): void {
+    this.stopSync?.();
+    this.stopSync = undefined;
+    this.confirmTimers.forEach(clearTimeout);
+    this.confirmTimers.clear();
+    this.expiry.forEach(clearTimeout);
+    this.expiry.clear();
+    this.reader?.stop();
+    this.reader = undefined;
+    // Callers still waiting for a run that will not start are released.
+    this.queued.forEach((w) => w.list.forEach((x) => x.resolve()));
+    this.queued.clear();
   }
 }

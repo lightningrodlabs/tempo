@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
 import { encodeHashToBase64 } from '@holochain/client';
 import { GroupStore } from './group-store';
@@ -209,7 +209,7 @@ describe('GroupStore', () => {
 
   it('merges the items of a signal', () => {
     const { fake, g } = store();
-    g.start();
+    g.watch(() => []);
     fake.emit({ type: 'Changed', items: [makeItem(6, 1, ev('from peer'))] });
     expect(titles(g)).toEqual(['from peer']);
   });
@@ -218,7 +218,7 @@ describe('GroupStore', () => {
     vi.useFakeTimers();
     try {
       const { fake, g } = store();
-      g.start();
+      g.watch(() => []);
       const item = makeItem(6, 1, ev('from peer'));
       fake.emit({ type: 'Changed', items: [item] });
       // Gossip brings the record a few seconds later.
@@ -301,5 +301,110 @@ describe('GroupStore revisions', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('GroupStore sync', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('refresh reads the union of interests once', async () => {
+    const { fake, g } = store();
+    g.watch(() => ['event.2026-12', 'event.repeating']);
+    g.watch(() => ['event.2026-12', 'event.2027-01']);
+    await g.refresh();
+    expect([...fake.bucketReads].sort()).toEqual(
+      ['event.2026-12', 'event.2027-01', 'event.repeating', `response.${b64(fake.myPubKey)}`].sort(),
+    );
+  });
+
+  it('a hidden page gets no timed reads', async () => {
+    vi.useFakeTimers();
+    const doc = new EventTarget();
+    vi.stubGlobal('document', doc);
+    const { fake, g } = store();
+    g.visible = () => false;
+    const stop = g.watch(() => ['event.2026-12']);
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(fake.bucketReads).toEqual([]);
+    g.visible = () => true;
+    doc.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fake.bucketReads.filter((b) => b === 'event.2026-12')).toHaveLength(1);
+    stop();
+  });
+
+  it('reads on a timer while the page is visible', async () => {
+    vi.useFakeTimers();
+    const { fake, g } = store();
+    g.visible = () => true;
+    const stop = g.watch(() => ['event.2026-12']);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(fake.bucketReads).toContain('event.2026-12');
+    stop();
+  });
+
+  it('the last unwatch stops the signal subscription', () => {
+    const { fake, g } = store();
+    const a = g.watch(() => []);
+    const b = g.watch(() => []);
+    a();
+    fake.emit({ type: 'Changed', items: [makeItem(6, 1, ev('one'))] });
+    expect(titles(g)).toEqual(['one']);
+    b();
+    fake.emit({ type: 'Changed', items: [makeItem(7, 1, ev('two'))] });
+    expect(titles(g)).toEqual(['one']);
+  });
+
+  it('two watchers subscribe to the signal once', () => {
+    const { fake, g } = store();
+    g.watch(() => []);
+    g.watch(() => []);
+    let publishes = 0;
+    g.items.subscribe(() => publishes++)();
+    publishes = 0;
+    const unsub = g.items.subscribe(() => publishes++);
+    publishes = 0;
+    fake.emit({ type: 'Changed', items: [makeItem(6, 1, ev('one'))] });
+    unsub();
+    expect(publishes).toBe(1);
+  });
+
+  it('after the last unwatch no timer fires a publish', async () => {
+    vi.useFakeTimers();
+    const { fake, g } = store();
+    const stop = g.watch(() => []);
+    fake.emit({ type: 'Changed', items: [makeItem(6, 1, ev('one'))] });
+    stop();
+    let publishes = 0;
+    const unsub = g.items.subscribe(() => publishes++);
+    publishes = 0;
+    await vi.advanceTimersByTimeAsync(120_000);
+    unsub();
+    expect(publishes).toBe(0);
+    expect(fake.itemReads).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a replaced overlay keeps one expiry timer', () => {
+    vi.useFakeTimers();
+    const { g } = store();
+    g.watch(() => []);
+    const first = makeItem(6, 1, ev('one'));
+    const second = { ...first, latest: new Uint8Array(39).fill(40), timestamp: 2 };
+    const before = vi.getTimerCount();
+    g.mergeSignal([first]);
+    g.mergeSignal([second]);
+    expect(vi.getTimerCount() - before).toBe(1);
+  });
+
+  it('confirmed holds reads and own writes, not signal items', async () => {
+    const { fake, g } = store();
+    g.merge([makeItem(5, 1, ev('read'))]);
+    g.mergeSignal([makeItem(6, 1, ev('signal'))]);
+    expect(get(g.confirmed).size).toBe(1);
+    expect(get(g.items).size).toBe(2);
   });
 });

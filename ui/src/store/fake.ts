@@ -69,7 +69,9 @@ export class FakeTempo {
 
   onSignal(cb: (s: TempoSignal) => void) {
     this.handlers.push(cb);
-    return () => {};
+    return () => {
+      this.handlers = this.handlers.filter((h) => h !== cb);
+    };
   }
 
   emit(s: TempoSignal) {
