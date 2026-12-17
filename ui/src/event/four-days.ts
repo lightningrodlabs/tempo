@@ -34,7 +34,7 @@ export function createViewFourDays() {
   const WeekWrapper = (createViewWeek() as any).Component;
   return createPreactView({
     name: FOUR_DAYS,
-    label: '4 days',
+    label: '4\u00a0days', // non-breaking space: the view menu wraps a plain one
     Component: (props: any) => WeekWrapper({ ...props, $app: fourDayApp(props.$app) }),
     setDateRange: (config: any) => ({
       start: setRangeForDay(config).start,
