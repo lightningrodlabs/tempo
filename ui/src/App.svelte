@@ -7,11 +7,17 @@
   import '@holochain-open-dev/profiles/dist/elements/profile-prompt.js';
   import '@holochain-open-dev/profiles/dist/elements/create-profile.js';
   import '@shoelace-style/shoelace/dist/themes/light.css';
-  import type { ProfilesStore } from '@holochain-open-dev/profiles';
+  import { ProfilesStore } from '@holochain-open-dev/profiles';
+  import { CalendarStore } from './store/calendar-store';
+  import { GroupStore } from './store/group-store';
+  import { TempoClient } from './tempo/client';
+  import { groupsFromRenderInfo } from './moss';
+  import { appletServices } from './we';
+  import { ROLE_NAME } from './types';
   import Calendar from './Calendar.svelte';
   import NetworkOnboarding from './components/NetworkOnboarding.svelte';
   import CloneManagerActiveButton from './components/CloneManagerActiveButton.svelte';
-  import { CloneManagerStore, TempoStore } from './stores/clone-manager-store';
+  import { CloneManagerStore, TempoStore, peersOf } from './stores/clone-manager-store';
   import { clearDefaultProfile } from './defaultProfile';
   import { clientContext, cloneManagerStoreContext, storeContext } from './contexts';
 
@@ -23,6 +29,8 @@
   let mode: 'connecting' | 'tauri' | 'weave' | 'browser' | 'error' = 'connecting';
   let appPhase: 'loading' | 'onboarding' | 'ready' = 'loading';
   let errorMessage: string = '';
+  /** In Moss: the calendar of this group, or of all groups in the cross-group view. */
+  let mossCalendar: CalendarStore | undefined = undefined;
 
   setContext(clientContext, { getClient: () => client });
   setContext(cloneManagerStoreContext, { getStore: () => cloneManagerStore });
@@ -35,16 +43,35 @@
       }
 
       if (isWeaveContext()) {
-        weaveClient = await WeaveClient.connect();
-        if (
-          weaveClient.renderInfo.type === 'applet-view' &&
-          weaveClient.renderInfo.view.type === 'main'
-        ) {
-          client = weaveClient.renderInfo.appletClient;
-          mode = 'weave';
-        } else {
-          throw new Error(`Unsupported Weave render context: ${weaveClient.renderInfo.type}`);
+        weaveClient = await WeaveClient.connect(appletServices);
+        const info = weaveClient.renderInfo;
+        if (info.type === 'applet-view' && info.view.type !== 'main') {
+          throw new Error(`Unsupported Weave view: ${info.view.type}`);
         }
+        // Moss gives each Tool instance its own cell; Tempo uses only the provisioned one.
+        const groups = await groupsFromRenderInfo(weaveClient);
+        const viewerTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        mossCalendar = new CalendarStore(
+          groups.map(
+            (g) =>
+              new GroupStore(
+                g.meta,
+                new TempoClient(g.client, { role_name: ROLE_NAME }),
+                peersOf(g.profiles, g.client.myPubKey),
+              ),
+          ),
+          viewerTz,
+        );
+        if (info.type === 'applet-view') {
+          profilesStore = new ProfilesStore(groups[0].profiles, {
+            avatarMode: 'avatar-optional',
+            minNicknameLength: 3,
+            additionalFields: [],
+          });
+        }
+        mode = 'weave';
+        appPhase = 'ready';
+        return;
       } else if ((window as any).__HC_LAUNCHER_ENV__ || isTauriHolochain()) {
         client = await AppWebsocket.connect();
         mode = 'tauri';
@@ -99,6 +126,22 @@
   <div class="error-screen">Failed to connect: {errorMessage}</div>
 {:else if appPhase === 'onboarding' && cloneManagerStore}
   <NetworkOnboarding cloneManagerStore={cloneManagerStore} on:complete={onOnboardingComplete} />
+{:else if mode === 'weave' && mossCalendar && !profilesStore}
+  <div class="calendar-container moss">
+    <Calendar calendar={mossCalendar} />
+  </div>
+{:else if mode === 'weave' && mossCalendar && profilesStore}
+  <profiles-context store={profilesStore}>
+    <profile-prompt>
+      <div slot="hero" class="profile-hero">
+        <h2>Welcome to Tempo</h2>
+        <p>Create a profile to get started.</p>
+      </div>
+      <div class="calendar-container moss">
+        <Calendar calendar={mossCalendar} />
+      </div>
+    </profile-prompt>
+  </profiles-context>
 {:else if appPhase === 'ready' && profilesStore}
   <profiles-context store={profilesStore}>
     <header class="app-header">
@@ -164,6 +207,9 @@
     height: calc(100vh - 56px);
     padding: 16px;
     box-sizing: border-box;
+  }
+  .calendar-container.moss {
+    height: 100vh;
   }
   .profile-hero {
     text-align: center;
