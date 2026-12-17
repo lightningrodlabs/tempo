@@ -12,11 +12,14 @@
   import { createDragAndDropPlugin } from '@schedule-x/drag-and-drop';
   import { createResizePlugin } from '@schedule-x/resize';
   import { createEventsServicePlugin } from '@schedule-x/events-service';
+  import { createScrollControllerPlugin } from '@schedule-x/scroll-controller';
+  import { createCurrentTimePlugin } from '@schedule-x/current-time';
+  import { Temporal } from 'temporal-polyfill';
   import '@schedule-x/theme-default/dist/index.css';
   import '@shoelace-style/shoelace/dist/components/button/button.js';
   import type { CalendarStore } from './store/calendar-store';
   import type { CalendarItem } from './event/schedulex';
-  import { fromScheduleX, idOf, toScheduleX } from './event/schedulex';
+  import { fromScheduleX, hasEnded, idOf, toScheduleX } from './event/schedulex';
   import { newEvent } from './event/draft';
   import { createViewFourDays } from './event/four-days';
   import { mayEdit } from './tempo/client';
@@ -70,7 +73,11 @@
     putBack();
   }
 
+  let shown: CalendarItem[] = [];
+
   function show(items: CalendarItem[]) {
+    shown = items;
+    const now = Temporal.Now.instant();
     byId = new Map(items.map((ci) => [idOf(ci.groupId, ci.item.root, ci.occurrence), ci]));
     eventsService.set(
       items.map((ci) => {
@@ -78,12 +85,23 @@
         const group = calendar.group(ci.groupId)!;
         const options: Record<string, unknown> = {};
         if (!mayEdit(ci.item.record, group.client.myPubKey)) Object.assign(options, { disableDND: true, disableResize: true });
-        if (ci.myStatus === 'declined') options.additionalClasses = ['tempo-declined'];
-        if (ci.myStatus === 'maybe') options.additionalClasses = ['tempo-maybe'];
+        const classes: string[] = [];
+        if (ci.myStatus === 'declined') classes.push('tempo-declined');
+        if (ci.myStatus === 'maybe') classes.push('tempo-maybe');
+        // An invitation the viewer has not answered yet.
+        if (ci.invited && !ci.myStatus && !hasEnded(ci.event, now, tz)) classes.push('tempo-pending');
+        if (hasEnded(ci.event, now, tz)) classes.push('tempo-past');
+        if (classes.length) options.additionalClasses = classes;
         if (Object.keys(options).length) sx._options = options;
         return sx;
       }),
     );
+  }
+
+  /** One hour before now, as HH:mm, for the first scroll position. */
+  function scrollStart(): string {
+    const hour = Math.max(0, Temporal.Now.zonedDateTimeISO(tz).hour - 1);
+    return `${String(hour).padStart(2, '0')}:00`;
   }
 
   const calendarApp = createCalendar(
@@ -125,13 +143,23 @@
         },
       },
     },
-    [createDragAndDropPlugin(15), createResizePlugin(15), eventsService],
+    [
+      createDragAndDropPlugin(15),
+      createResizePlugin(15),
+      eventsService,
+      // Open the day views at one hour before now.
+      createScrollControllerPlugin({ initialScroll: scrollStart() }),
+      createCurrentTimePlugin(),
+    ],
   );
 
   const unsubscribe = calendar.events.subscribe(show);
+  // Redraw each minute, so events dim when they end.
+  const redraw = setInterval(() => show(shown), 60_000);
   const stops = calendar.groups.map((g) => g.start());
   onDestroy(() => {
     unsubscribe();
+    clearInterval(redraw);
     stops.forEach((s) => s());
   });
 
@@ -195,11 +223,36 @@
     opacity: 0.5;
     text-decoration: line-through;
   }
+  :global(.sx__event.tempo-past) {
+    opacity: 0.55;
+  }
+  /* An invitation without an answer: a dashed outline and a "?" badge. */
+  :global(.sx__event.tempo-pending) {
+    outline: 2px dashed currentColor;
+    outline-offset: -2px;
+  }
+  :global(.sx__month-grid-event.tempo-pending) {
+    position: relative;
+  }
+  :global(.sx__event.tempo-pending)::after {
+    content: '?';
+    position: absolute;
+    top: 1px;
+    right: 4px;
+    font-weight: 700;
+  }
   :global(.sx__event.tempo-maybe) {
     border: 1px dashed currentColor;
   }
+  /* Only the time grid scrolls: the controls, the date and the day headers stay at the top.
+     The Schedule-X Svelte component adds two wrappers without a height, so they get one here. */
   .sx-wrapper {
-    height: calc(100% - 40px);
+    flex: 1;
+    min-height: 0;
     width: 100%;
+  }
+  .sx-wrapper > :global(div),
+  .sx-wrapper :global(.sx-svelte-calendar-wrapper) {
+    height: 100%;
   }
 </style>

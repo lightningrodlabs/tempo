@@ -87,6 +87,24 @@ describe('CalendarStore answers', () => {
   });
 });
 
+describe('CalendarStore invitations', () => {
+  it('marks events where I am a participant and not the organizer', async () => {
+    const a = group('a');
+    const me = a.fake.myPubKey;
+    const invitedItem = makeItem(5, 1, ev('Invited'));
+    invitedItem.record.people = [me];
+    const everyone = makeItem(2, 1, { ...ev('Everyone'), everyone: true });
+    const other = makeItem(3, 1, ev('Not me'));
+    const mine = makeItem(4, 1, { ...ev('Mine'), everyone: true });
+    mine.record.creator = me;
+    a.g.merge([invitedItem, everyone, other, mine]);
+    const cal = new CalendarStore([a.g], 'UTC');
+    await cal.setRange(Temporal.PlainDate.from('2026-12-16'), Temporal.PlainDate.from('2026-12-18'));
+    const invited = Object.fromEntries(get(cal.events).map((ci) => [ci.event.title, ci.invited]));
+    expect(invited).toEqual({ Invited: true, Everyone: true, 'Not me': false, Mine: false });
+  });
+});
+
 describe('CalendarStore range at month edges', () => {
   it('also reads the next UTC month for a range that ends on the last day of a month', async () => {
     const a = group('a');

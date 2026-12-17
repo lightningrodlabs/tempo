@@ -17,6 +17,8 @@ export interface CalendarItem {
   series: EventContent;
   /** The viewer's answer, if they answered. */
   myStatus?: Status;
+  /** Whether the viewer is a participant and not the organizer, so their answer is asked for. */
+  invited?: boolean;
 }
 
 export interface ScheduleXEvent {
@@ -69,4 +71,19 @@ export function fromScheduleX(original: EventContent, moved: { start: Point; end
     start: wall((moved.start as Temporal.ZonedDateTime).withTimeZone(tz)),
     end: wall((moved.end as Temporal.ZonedDateTime).withTimeZone(tz)),
   };
+}
+
+/**
+ * Whether the occurrence `e` ended before `now`. A timed event ends at its end in its own zone.
+ * An all-day event ends at the start of its end date in `viewerTz`.
+ */
+export function hasEnded(e: EventContent, now: Temporal.Instant, viewerTz = 'UTC'): boolean {
+  try {
+    const end = e.allDay
+      ? Temporal.PlainDate.from(e.end).toZonedDateTime({ timeZone: viewerTz }).toInstant()
+      : Temporal.PlainDateTime.from(e.end).toZonedDateTime(e.tz ?? viewerTz).toInstant();
+    return Temporal.Instant.compare(end, now) <= 0;
+  } catch {
+    return false;
+  }
 }

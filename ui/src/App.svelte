@@ -220,6 +220,8 @@
     height: calc(100vh - 56px);
     padding: 16px;
     box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
   }
   .calendar-container.moss {
     height: 100vh;

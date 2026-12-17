@@ -1,7 +1,25 @@
 import { internalIpV4Sync } from "internal-ip";
-import { defineConfig } from 'vite';
+import { appendFileSync } from 'node:fs';
+import { defineConfig, type Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { version, dnaVersion } from './package.json';
+
+/** Dev only: writes the applet's [Tempo] log lines to a file, because Moss hides the iframe console. */
+const devLog = (): Plugin => ({
+  name: 'tempo-dev-log',
+  configureServer(server) {
+    const file = process.env.TEMPO_DEV_LOG ?? '/tmp/tempo-dev.log';
+    server.middlewares.use('/__tempo_log', (req, res) => {
+      let body = '';
+      req.on('data', (c) => (body += c));
+      req.on('end', () => {
+        appendFileSync(file, `${new Date().toISOString()} ${body}\n`);
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.end('ok');
+      });
+    });
+  },
+});
 
 // https://vitejs.dev/config/
 export default defineConfig({
@@ -18,7 +36,7 @@ export default defineConfig({
       ignored: ['**/node_modules/**', '**/dist/**', '**/.git/**'],
     }
   },
-  plugins: [svelte()],
+  plugins: [svelte(), devLog()],
   build: {
     minify: false
   },

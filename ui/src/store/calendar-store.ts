@@ -11,6 +11,8 @@ import type { GroupStore } from './group-store';
 export const GROUP_COLORS = ['#3b6fd8', '#d8553b', '#2e9d5b', '#9b4fd1', '#d19b1f', '#1f9bb3', '#c43f86', '#6b7a33'];
 
 /** The events of one or more groups, merged for one calendar view. */
+const sameKey = (a: Uint8Array, b: Uint8Array) => encodeHashToBase64(a) === encodeHashToBase64(b);
+
 export class CalendarStore {
   events: Readable<CalendarItem[]>;
   /** The instants the view shows, padded. Repeating events expand over it. */
@@ -32,14 +34,16 @@ export class CalendarStore {
           if (item.deleted || item.record.kind !== 'event') continue;
           const series = parseEvent(item.record.content);
           if (!series) continue;
+          const invited =
+            !sameKey(item.record.creator, me) && (!!series.everyone || item.record.people.some((p) => sameKey(p, me)));
           if (!range) {
             // Before the first range, show single events as they are.
             if (!isRepeating(series))
-              out.push({ groupId, item, event: series, occurrence: series.start, series, myStatus: status(item, series.start) });
+              out.push({ groupId, item, event: series, occurrence: series.start, series, myStatus: status(item, series.start), invited });
             continue;
           }
           for (const o of occurrences(series, range.from, range.to)) {
-            out.push({ groupId, item, event: o.event, occurrence: o.key, series, myStatus: status(item, o.key) });
+            out.push({ groupId, item, event: o.event, occurrence: o.key, series, myStatus: status(item, o.key), invited });
           }
         }
       });

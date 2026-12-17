@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Temporal } from 'temporal-polyfill';
-import { fromScheduleX, idOf, toScheduleX } from './schedulex';
+import { fromScheduleX, hasEnded, idOf, toScheduleX } from './schedulex';
 import type { EventContent } from './model';
 import type { Item } from '../tempo/client';
 
@@ -46,5 +46,17 @@ describe('ids', () => {
     expect(a).not.toBe(b);
     expect(a).toMatch(/^[a-zA-Z0-9_-]*$/);
     expect(idOf('g', root, '2027-01-04')).toMatch(/^[a-zA-Z0-9_-]*$/);
+  });
+});
+
+describe('hasEnded', () => {
+  const now = Temporal.Instant.from('2026-12-17T15:00:00Z');
+  it('a timed event ended when its end in its own zone is before now', () => {
+    expect(hasEnded({ v: 1, title: 'a', tags: [], start: '2026-12-17T09:00', end: '2026-12-17T09:30', tz: 'America/New_York' }, now)).toBe(true);
+    expect(hasEnded({ v: 1, title: 'a', tags: [], start: '2026-12-17T09:00', end: '2026-12-17T10:30', tz: 'America/New_York' }, now)).toBe(false);
+  });
+  it('an all-day event ends at the end of its last day', () => {
+    expect(hasEnded({ v: 1, title: 'a', tags: [], start: '2026-12-17', end: '2026-12-18', allDay: true }, now)).toBe(false);
+    expect(hasEnded({ v: 1, title: 'a', tags: [], start: '2026-12-16', end: '2026-12-17', allDay: true }, now)).toBe(true);
   });
 });
