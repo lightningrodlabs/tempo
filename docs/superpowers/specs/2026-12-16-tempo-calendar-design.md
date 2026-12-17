@@ -189,10 +189,57 @@ Buckets are plain text made by the UI:
 - `response.<agent key>`: for each response, under its author. A person reads
   all of their own answers in one call. Reminders and the declined style
   need them for every visible event. (Added in phase 2.)
+- `successor.<old root>`: a link from the old record to each record that
+  replaces it. See "Event identity". (Added in phase 2b.)
 
 When an item moves to another month, the editor adds the new bucket. Old
 bucket links stay. The UI filters each record by its real dates, so a stale
 link does no harm.
+
+### Sync
+
+`GroupStore` owns every read and every signal of one group. Views and the
+notifier do not read on their own. Each registers the buckets it needs with
+`watch(buckets)`, which returns a stop function. The store reads the union of
+all registered buckets.
+
+- A read runs on a timer while the page is visible, every 30 s. While the
+  page is hidden it reads every 120 s. A signal always asks for a read, and
+  reads that are asked for close together run as one.
+- Reads are local by default (`{ input, local }`). A network read is never the
+  default.
+- The signal is `TempoSignal::Changed { items, from }`. The receiver sets
+  `from` from the call provenance. It drops a non-deleted item whose author is
+  not the sender, so a peer cannot show an item as written by another person.
+- Writes inside `batch()` send their signals together, in chunks of 20 items.
+  Only peers that Moss reports as online or inactive get them. While no status
+  is known, all members get them.
+- An item that came only by signal is provisional. It shows at once, and the
+  UI does not let anyone drag, resize or edit it. `getItem` reads at 2, 10, 30
+  and 55 s confirm it. An item that no read confirms leaves the view after
+  60 s. The notifier acts only on confirmed items.
+
+### Event identity
+
+The hash chain of a record stays the truth. The content of an event adds
+these optional fields:
+
+- `uid`: a key for matching outside Tempo (the iCal UID, the WAL context). No
+  code finds a record by `uid`.
+- `replaces`: the first revision hash of the record that this one replaces.
+- `answerRoots`: the roots of earlier records. An answer to any of them still
+  counts for this event.
+
+A split of a repeating event creates a new record with `replaces` set to the
+old root. A change of edit rule is a delete and a new record, because the edit
+rule of a record never changes. That new record keeps the `uid`. Each such
+record is linked in the bucket `successor.<old root>`.
+
+`followForward` (`ui/src/event/forward.ts`) and `GroupStore.current()` follow
+the successors, so an old link opens the current record. For an occurrence they
+pick the successor that holds its date. Otherwise they pick the newest. They
+stop at a record without a successor, at a root already seen, or after 50
+steps.
 
 ### Content of each kind
 
