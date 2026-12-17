@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import { get } from 'svelte/store';
+import { GroupStore } from './group-store';
+import { FakeTempo, makeItem } from './fake';
+import type { EventContent } from '../event/model';
+
+const meta = { id: 'g1', name: 'Devs', color: '#123456' };
+const ev = (title: string): EventContent => ({ v: 1, title, tags: [], start: '2026-12-17T10:00', end: '2026-12-17T11:00', tz: 'UTC' });
+const peer = new Uint8Array(39).fill(9);
+
+function store() {
+  const fake = new FakeTempo();
+  const g = new GroupStore(meta, fake.asClient(), async () => [peer]);
+  return { fake, g };
+}
+
+describe('GroupStore', () => {
+  it('keeps the newer item and never drops an item on a bucket read', async () => {
+    const { fake, g } = store();
+    g.merge([makeItem(5, 2, ev('new'))]);
+    fake.buckets.set('event.2026-12', [makeItem(5, 1, ev('old'))]);
+    await g.loadMonths(['event.2026-12']);
+    expect(JSON.parse([...get(g.items).values()][0].record.content).title).toBe('new');
+    fake.buckets.set('event.2026-12', []);
+    await g.loadMonths(['event.2026-12']);
+    expect(get(g.items).size).toBe(1);
+  });
+
+  it('prefers a delete at an equal timestamp', () => {
+    const { g } = store();
+    g.merge([makeItem(5, 2, ev('a'))]);
+    g.merge([makeItem(5, 2, ev('a'), true)]);
+    expect([...get(g.items).values()][0].deleted).toBe(true);
+  });
+
+  it('creates with the buckets of the event and notifies peers', async () => {
+    const { fake, g } = store();
+    await g.createEvent(ev('Standup'));
+    expect(fake.created[0]).toMatchObject({ kind: 'event', edit: 'Anyone', buckets: ['event.2026-12'] });
+    expect(fake.notified[0].peers).toEqual([peer]);
+    expect(fake.notified[0].signal.type).toBe('Changed');
+    expect(get(g.items).size).toBe(1);
+  });
+
+  it('adds only the new buckets on update', async () => {
+    const { fake, g } = store();
+    const item = await g.createEvent(ev('Standup'));
+    await g.updateEvent(item, { ...ev('Moved'), start: '2026-12-31T23:00', end: '2027-01-01T01:00' });
+    expect(fake.updated[0].add_buckets).toEqual(['event.2027-01']);
+    expect(fake.updated[0].previous).toEqual(item.latest);
+  });
+
+  it('marks a deleted item and notifies', async () => {
+    const { fake, g } = store();
+    const item = await g.createEvent(ev('Standup'));
+    await g.deleteEvent(item);
+    expect(fake.deleted[0]).toEqual(item.latest);
+    expect([...get(g.items).values()][0].deleted).toBe(true);
+    expect(fake.notified.length).toBe(2);
+  });
+
+  it('merges the items of a signal', () => {
+    const { fake, g } = store();
+    g.start();
+    fake.emit({ type: 'Changed', items: [makeItem(6, 1, ev('from peer'))] });
+    expect(get(g.items).size).toBe(1);
+  });
+
+  it('keeps a write when notify fails', async () => {
+    const { fake, g } = store();
+    fake.notify = async () => {
+      throw new Error('offline');
+    };
+    await g.createEvent(ev('Standup'));
+    expect(get(g.items).size).toBe(1);
+  });
+});
