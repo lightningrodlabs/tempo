@@ -230,11 +230,6 @@ export class GroupStore {
     this.merge(await this.client.getRelated(root, 'response'));
   }
 
-  /** Loads all of the viewer's own responses in this group. */
-  async loadMyResponses(): Promise<void> {
-    this.merge(await this.client.getBucket(`response.${encodeHashToBase64(this.client.myPubKey)}`));
-  }
-
   /**
    * Answers the event, or one occurrence of it. Updates the viewer's earlier answer with the same
    * scope, or creates a new response.

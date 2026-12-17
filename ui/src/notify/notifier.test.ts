@@ -93,30 +93,22 @@ describe('Notifier', () => {
     expect(sent.length).toBe(1);
   });
 
-  it('an invitation that arrives only by signal is sent on the next tick', async () => {
-    const { notifier, sent, invite, fake } = setup();
-    notifier['group'].watch(() => []);
-    await notifier.refresh();
-    await notifier.tick();
-    const item = invite('Signal');
-    fake.buckets.clear();
-    fake.emit({ type: 'Changed', items: [item] });
-    await notifier.tick();
-    expect(sent.length).toBe(1);
-    expect(sent[0][0].body).toContain('Signal');
-  });
-
-  it('a signal starts a tick at once, without waiting for the timer', async () => {
+  it('an invitation that arrives only by signal is not sent before a read includes it', async () => {
     vi.useFakeTimers();
     try {
       const { notifier, sent, invite, fake } = setup();
       const stop = notifier.start();
       await vi.advanceTimersByTimeAsync(10);
-      const item = invite('Now');
+      const item = invite('Signal');
       fake.buckets.clear();
       fake.emit({ type: 'Changed', items: [item] });
-      await vi.advanceTimersByTimeAsync(10);
+      await vi.advanceTimersByTimeAsync(100);
+      await notifier.tick();
+      expect(sent).toEqual([]);
+      fake.items.set(encodeHashToBase64(item.latest), item);
+      await vi.advanceTimersByTimeAsync(2500);
       expect(sent.length).toBe(1);
+      expect(sent[0][0].body).toContain('Signal');
       stop();
     } finally {
       vi.useRealTimers();

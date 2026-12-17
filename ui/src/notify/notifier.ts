@@ -7,7 +7,6 @@ import { monthBuckets } from '../event/time';
 import { planNotifications } from './plan';
 import type { SentLog } from './sent';
 
-const REFRESH_MS = 60_000;
 const TICK_MS = 30_000;
 const KEEP_MS = 30 * 24 * 60 * 60_000;
 
@@ -15,6 +14,7 @@ const KEEP_MS = 30 * 24 * 60 * 60_000;
 export class Notifier {
   /** Whether a refresh succeeded, so that the first tick sees the real invitations. */
   private loaded = false;
+  private unwatch: (() => void) | undefined;
 
   constructor(
     private group: GroupStore,
@@ -24,16 +24,21 @@ export class Notifier {
     private tz: string = Intl.DateTimeFormat().resolvedOptions().timeZone,
   ) {}
 
-  /** Loads this and next UTC month, the repeating events, the viewer's invitations and answers. */
-  async refresh(): Promise<void> {
+  /** The buckets to read: this and next UTC month, the repeating events, the viewer's invitations. */
+  private buckets(): string[] {
     const today = this.now().toZonedDateTimeISO('UTC').toPlainDate();
     const me = encodeHashToBase64(this.group.client.myPubKey);
-    await this.group.loadMonths([
-      ...monthBuckets('event', today, today.add({ months: 1 })),
-      'event.repeating',
-      `invited.${me}`,
-      `response.${me}`,
-    ]);
+    return [...monthBuckets('event', today, today.add({ months: 1 })), 'event.repeating', `invited.${me}`];
+  }
+
+  /** Reads the buckets through the store. */
+  async refresh(): Promise<void> {
+    const unwatch = this.unwatch ? undefined : this.group.watch(() => this.buckets());
+    try {
+      await this.group.refresh();
+    } finally {
+      unwatch?.();
+    }
     this.loaded = true;
   }
 
@@ -41,7 +46,7 @@ export class Notifier {
     if (!this.loaded) return;
     const now = this.now();
     const planned = planNotifications({
-      items: [...get(this.group.items).values()],
+      items: [...get(this.group.confirmed).values()],
       me: this.group.client.myPubKey,
       now,
       sent: this.sent,
@@ -63,25 +68,26 @@ export class Notifier {
     }
   }
 
-  /** Refreshes every minute, ticks every 30 seconds and on each peer signal. Returns the stop function. */
+  /** Watches the buckets in the store and ticks on each confirmed change and every 30 seconds. Returns the stop function. */
   start(): () => void {
-    const refresh = () => {
-      this.sent.prune(this.now().epochMilliseconds - KEEP_MS);
-      return this.refresh().catch((e) => console.warn('[Tempo] notifier refresh failed', e));
-    };
-    refresh().then(() => this.tick());
-    const r = setInterval(refresh, REFRESH_MS);
-    const t = setInterval(() => this.tick(), TICK_MS);
-    // A peer's signal carries the new records: merge them and tick at once, so an invitation
-    // does not wait for the timer. Merging twice (the calendar merges too) changes nothing.
-    const unsubscribe = this.group.client.onSignal((s) => {
-      this.group.mergeSignal(s.items);
-      this.tick().catch((e) => console.warn('[Tempo] notifier tick failed', e));
-    });
+    this.sent.prune(this.now().epochMilliseconds - KEEP_MS);
+    const unwatch = this.group.watch(() => this.buckets());
+    this.unwatch = unwatch;
+    const tick = () => this.tick().catch((e) => console.warn('[Tempo] notifier tick failed', e));
+    const unsubscribe = this.group.confirmed.subscribe(tick);
+    const t = setInterval(tick, TICK_MS);
+    this.group
+      .refresh()
+      .then(() => {
+        this.loaded = true;
+        return this.tick();
+      })
+      .catch((e) => console.warn('[Tempo] notifier refresh failed', e));
     return () => {
-      clearInterval(r);
       clearInterval(t);
       unsubscribe();
+      unwatch();
+      this.unwatch = undefined;
     };
   }
 }
