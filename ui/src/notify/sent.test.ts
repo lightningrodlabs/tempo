@@ -38,6 +38,15 @@ describe('SentLog', () => {
     expect(log.isNew()).toBe(false);
   });
 
+  it('prune keeps invitation keys, so an old invitation is not sent again', () => {
+    const log = new SentLog(storage(), 'g1');
+    log.add('invite.x', 10);
+    log.add('remind.x.k.10', 10);
+    log.prune(50);
+    expect(log.has('invite.x')).toBe(true);
+    expect(log.has('remind.x.k.10')).toBe(false);
+  });
+
   it('survives a broken stored value', () => {
     const s = storage();
     s.setItem('tempo.sent.g1', '{nope');

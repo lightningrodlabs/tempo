@@ -27,8 +27,12 @@ export function parseResponse(json: string): ResponseContent | undefined {
   return raw as ResponseContent;
 }
 
-/** The responses in `items` that `agent` wrote for the event `eventRoot`, with their content. */
-export function responsesOf(items: Iterable<Item>, eventRoot: string, agent: AgentPubKey) {
+/**
+ * The responses in `items` that `agent` wrote for the event `eventRoot`, with their content.
+ * `eventRoot` can list several roots: a split-off series counts the answers to the series it came from.
+ */
+export function responsesOf(items: Iterable<Item>, eventRoot: string | string[], agent: AgentPubKey) {
+  const roots = new Set(typeof eventRoot === 'string' ? [eventRoot] : eventRoot);
   const me = encodeHashToBase64(agent);
   const out: { item: Item; content: ResponseContent }[] = [];
   for (const item of items) {
@@ -36,7 +40,7 @@ export function responsesOf(items: Iterable<Item>, eventRoot: string, agent: Age
     // Only the agent's own records count: the author of the revision and the creator of the record.
     if (encodeHashToBase64(item.author) !== me || encodeHashToBase64(item.record.creator) !== me) continue;
     const content = parseResponse(item.record.content);
-    if (content && content.event === eventRoot) out.push({ item, content });
+    if (content && roots.has(content.event)) out.push({ item, content });
   }
   return out;
 }
@@ -45,9 +49,21 @@ export function responsesOf(items: Iterable<Item>, eventRoot: string, agent: Age
  * The answer of `agent` to the event `eventRoot`, for `occurrence` if given. An answer for the
  * occurrence beats the answer for the series. Among equal answers, the newest wins.
  */
-export function statusOf(responses: Iterable<Item>, eventRoot: string, agent: AgentPubKey, occurrence?: string): Status | undefined {
+export function statusOf(responses: Iterable<Item>, eventRoot: string | string[], agent: AgentPubKey, occurrence?: string): Status | undefined {
   const mine = responsesOf(responses, eventRoot, agent);
   const newest = (list: typeof mine) => list.sort((a, b) => b.item.timestamp - a.item.timestamp)[0]?.content.status;
   const forOccurrence = occurrence ? newest(mine.filter((r) => r.content.occurrence === occurrence)) : undefined;
   return forOccurrence ?? newest(mine.filter((r) => r.content.occurrence === undefined));
+}
+
+/** The roots whose answers count for the event `item`: its own, and the series it was split from. */
+export function rootsOf(item: Item): string[] {
+  const roots = [encodeHashToBase64(item.root)];
+  try {
+    const from = JSON.parse(item.record.content).splitFrom;
+    if (typeof from === 'string') roots.push(from);
+  } catch {
+    // Content that does not parse has no other root.
+  }
+  return roots;
 }

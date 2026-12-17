@@ -25,7 +25,7 @@
   import { mayEdit } from '../tempo/client';
   import { isRepeating } from '../event/repeat';
   import { planDelete, planEdit, type Scope } from '../event/scope';
-  import { formFromRule, ruleFromForm, type RepeatForm } from '../event/repeat-form';
+  import { formFromRule, ruleForSave, type RepeatForm } from '../event/repeat-form';
   import RepeatField from './RepeatField.svelte';
   import ScopeDialog from './ScopeDialog.svelte';
 
@@ -73,7 +73,7 @@
     reminders: remindersFrom(remindersInput),
   } as EventContent;
   /** The candidate with the rule of the form. `rrule` is always present, so a removed rule clears it. */
-  $: withRule = { ...candidate, rrule: ruleFromForm(repeat, series) } as EventContent;
+  $: withRule = { ...candidate, rrule: ruleForSave(repeat, series) } as EventContent;
   $: valid = candidate.title.trim().length > 0 && parseEvent(serializeEvent(candidate)) !== undefined;
   /** The fields to store for a single event: without the repeat fields when the rule is removed. */
   function single(e: EventContent): EventContent {

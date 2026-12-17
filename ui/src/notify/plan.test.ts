@@ -69,6 +69,12 @@ describe('invitations', () => {
     expect(plan([e, response(e, 'accepted')], DAY_BEFORE)).toEqual([]);
   });
 
+  it('no invitation for a split-off series when I answered the original', () => {
+    const original = event({});
+    const split = event({ splitFrom: encodeHashToBase64(original.root) });
+    expect(plan([split, response(original, 'declined')], DAY_BEFORE)).toEqual([]);
+  });
+
   it('everyone counts as invited', () => {
     expect(plan([event({ everyone: true }, { people: [] })], DAY_BEFORE).length).toBe(1);
   });

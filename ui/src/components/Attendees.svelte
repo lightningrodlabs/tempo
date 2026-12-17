@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { encodeHashToBase64, type AgentPubKey } from '@holochain/client';
+  import { decodeHashFromBase64, encodeHashToBase64, type AgentPubKey } from '@holochain/client';
   import '@shoelace-style/shoelace/dist/components/button/button.js';
   import '@shoelace-style/shoelace/dist/components/button-group/button-group.js';
   import '@shoelace-style/shoelace/dist/components/checkbox/checkbox.js';
   import type { GroupStore } from '../store/group-store';
   import type { Item } from '../tempo/client';
-  import { statusOf, type Status } from '../event/response';
+  import { rootsOf, statusOf, type Status } from '../event/response';
 
   export let group: GroupStore;
   export let item: Item;
@@ -17,7 +17,8 @@
   const CHOICES: Status[] = ['accepted', 'maybe', 'declined'];
   const me = group.client.myPubKey;
   const meKey = encodeHashToBase64(me);
-  const root = encodeHashToBase64(item.root);
+  /** The answers to the series this one was split from count too. */
+  const roots = rootsOf(item);
   const everyone = (() => {
     try {
       return !!JSON.parse(item.record.content).everyone;
@@ -36,11 +37,11 @@
   $: responses = [...$items.values()];
   $: isCreator = encodeHashToBase64(item.record.creator) === meKey;
   $: invited = !isCreator && (everyone || invitees.some((a) => encodeHashToBase64(a) === meKey));
-  $: mine = statusOf(responses, root, me, occurrence);
+  $: mine = statusOf(responses, roots, me, occurrence);
 
   onMount(async () => {
     try {
-      await group.loadResponses(item.root);
+      await Promise.all(roots.map((r) => group.loadResponses(decodeHashFromBase64(r))));
       if (everyone) invitees = await group.directory.members();
       const pairs = await Promise.all(
         invitees.map(async (a) => [encodeHashToBase64(a), (await group.directory.nickname(a)) ?? 'Unknown'] as const),
@@ -63,7 +64,7 @@
   }
 
   const statusText = (agent: AgentPubKey) => {
-    const s = statusOf(responses, root, agent, occurrence);
+    const s = statusOf(responses, roots, agent, occurrence);
     return s ? LABELS[s] : 'no answer';
   };
 </script>

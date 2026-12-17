@@ -115,6 +115,16 @@ describe('GroupStore', () => {
     expect(fake.created[1].people).toEqual([peer, carol]);
   });
 
+  it('apply marks a split-off series with the series it came from', async () => {
+    const { fake, g } = store();
+    const item = await g.createEvent({ ...ev('Standup'), rrule: 'FREQ=DAILY' });
+    await g.apply(item, { update: { ...ev('Standup'), rrule: 'FREQ=DAILY;COUNT=2' }, create: { ...ev('New'), rrule: 'FREQ=DAILY' } });
+    expect(JSON.parse(fake.created[1].content).splitFrom).toBe(b64(item.root));
+    const second = fake.createdItems[1];
+    await g.apply(second, { update: { ...ev('New'), rrule: 'FREQ=DAILY;COUNT=2' }, create: { ...ev('Newer'), rrule: 'FREQ=DAILY', splitFrom: b64(item.root) } });
+    expect(JSON.parse(fake.created[2].content).splitFrom).toBe(b64(item.root));
+  });
+
   it('apply removes', async () => {
     const { fake, g } = store();
     const item = await g.createEvent(ev('Standup'));

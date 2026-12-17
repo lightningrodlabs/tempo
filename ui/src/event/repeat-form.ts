@@ -108,6 +108,12 @@ export function formFromRule(rrule: string | undefined, e: EventContent): Repeat
 }
 
 /** The rule text for `form`, or undefined for `none`. */
+/** The rule to store for `form`: the stored text of `series` when the form shows it unchanged. */
+export function ruleForSave(form: RepeatForm, series: EventContent): string | undefined {
+  const same = JSON.stringify(form) === JSON.stringify(formFromRule(series.rrule, series));
+  return same && series.rrule ? series.rrule : ruleFromForm(form, series);
+}
+
 export function ruleFromForm(form: RepeatForm, e: EventContent): string | undefined {
   if (form.freq === 'none') return undefined;
   if (form.freq === 'custom') return form.custom.trim() || undefined;

@@ -1,7 +1,7 @@
 import 'temporal-polyfill/global';
 import { describe, expect, it } from 'vitest';
 import type { EventContent } from './model';
-import { describeRule, formFromRule, ruleFromForm, type RepeatForm } from './repeat-form';
+import { describeRule, formFromRule, ruleForSave, ruleFromForm, type RepeatForm } from './repeat-form';
 
 // Tuesday, the third Tuesday of March 2027.
 const e: EventContent = { v: 1, title: 'Sync', tags: [], start: '2027-03-16T10:00', end: '2027-03-16T11:00', tz: 'Europe/Berlin' };
@@ -81,5 +81,16 @@ describe('describeRule', () => {
   ])('%s', (rule, text) => {
     const at = rule?.includes('-1TU') ? { ...e, start: '2027-03-30T10:00', end: '2027-03-30T11:00' } : e;
     expect(describeRule(rule, at)).toBe(text);
+  });
+});
+
+describe('ruleForSave', () => {
+  it('keeps the stored text when the form did not change', () => {
+    const series = { ...e, rrule: 'RRULE:FREQ=WEEKLY;COUNT=4' };
+    expect(ruleForSave(formFromRule(series.rrule, series), series)).toBe('RRULE:FREQ=WEEKLY;COUNT=4');
+  });
+  it('writes the form when it changed', () => {
+    const series = { ...e, rrule: 'FREQ=WEEKLY;COUNT=4' };
+    expect(ruleForSave({ ...formFromRule(series.rrule, series), freq: 'daily' }, series)).toBe('FREQ=DAILY;COUNT=4');
   });
 });

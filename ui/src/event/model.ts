@@ -28,6 +28,8 @@ export interface EventContent {
   reminders?: number[];
   /** Every member of the group is invited. */
   everyone?: boolean;
+  /** The root (base64) of the series this one was split from by an edit of this and following. */
+  splitFrom?: string;
   [key: string]: unknown;
 }
 
@@ -58,6 +60,7 @@ function dropBadFields(e: Record<string, unknown>): void {
       Array.isArray(x) && x.every((p) => isObject(p) && typeof p.name === 'string' && typeof p.contact === 'string'),
     reminders: (x) => Array.isArray(x) && x.every((m) => typeof m === 'number' && Number.isFinite(m)),
     everyone: (x) => typeof x === 'boolean',
+    splitFrom: (x) => typeof x === 'string',
   };
   for (const [field, check] of Object.entries(ok)) {
     if (field in e && !check(e[field])) delete e[field];
@@ -84,7 +87,7 @@ export function parseEvent(json: string): EventContent | undefined {
 /** The fields this version of Tempo knows. A field outside this list belongs to a newer client. */
 const KNOWN = new Set([
   'v', 'title', 'description', 'location', 'tags', 'allDay', 'start', 'end', 'tz',
-  'rrule', 'exdates', 'overrides', 'external', 'reminders', 'everyone',
+  'rrule', 'exdates', 'overrides', 'external', 'reminders', 'everyone', 'splitFrom',
 ]);
 
 /**

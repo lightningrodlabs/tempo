@@ -4,7 +4,7 @@ import { parseEvent } from '../event/model';
 import { monthBuckets } from '../event/time';
 import type { CalendarItem } from '../event/schedulex';
 import { isRepeating, occurrences } from '../event/repeat';
-import { statusOf } from '../event/response';
+import { rootsOf, statusOf } from '../event/response';
 import { encodeHashToBase64 } from '@holochain/client';
 import type { GroupStore } from './group-store';
 
@@ -27,7 +27,7 @@ export class CalendarStore {
         const me = groups[i].client.myPubKey;
         const responses = [...map.values()].filter((it) => it.record.kind === 'response');
         const status = (item: (typeof responses)[number], occurrence: string) =>
-          responses.length ? statusOf(responses, encodeHashToBase64(item.root), me, occurrence) : undefined;
+          responses.length ? statusOf(responses, rootsOf(item), me, occurrence) : undefined;
         for (const item of map.values()) {
           if (item.deleted || item.record.kind !== 'event') continue;
           const series = parseEvent(item.record.content);

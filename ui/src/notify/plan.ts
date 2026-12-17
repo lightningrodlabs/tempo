@@ -4,7 +4,7 @@ import type { FrameNotification } from '@theweave/api';
 import type { Item } from '../tempo/client';
 import { parseEvent, type EventContent } from '../event/model';
 import { isRepeating, occurrences } from '../event/repeat';
-import { responsesOf, statusOf } from '../event/response';
+import { responsesOf, rootsOf, statusOf } from '../event/response';
 
 export interface Planned {
   key: string;
@@ -56,7 +56,8 @@ export function planNotifications({ items, me, now, sent, groupName, tz }: PlanI
     const invited = !mine && (!!e.everyone || item.record.people.some((p) => encodeHashToBase64(p) === meKey));
     if (!mine && !invited) continue;
 
-    if (invited && responsesOf(responses, root, me).length === 0) {
+    const roots = rootsOf(item);
+    if (invited && responsesOf(responses, roots, me).length === 0) {
       const next = occurrences(e, now, now.add(HORIZON))[0];
       if (next) {
         add(`invite.${root}`, {
@@ -74,7 +75,7 @@ export function planNotifications({ items, me, now, sent, groupName, tz }: PlanI
     if (!reminders.length) continue;
     const lead = Math.max(...reminders);
     for (const o of occurrences(e, now, now.add({ minutes: lead + 1 }))) {
-      if (invited && statusOf(responses, root, me, isRepeating(e) ? o.key : undefined) === 'declined') continue;
+      if (invited && statusOf(responses, roots, me, isRepeating(e) ? o.key : undefined) === 'declined') continue;
       const start = startOf(o.event);
       if (Temporal.Instant.compare(now, start) >= 0) continue;
       for (const m of [...reminders].sort((a, b) => a - b)) {

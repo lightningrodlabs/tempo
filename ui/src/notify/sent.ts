@@ -37,10 +37,11 @@ export class SentLog {
     this.write({ ...(this.read() ?? {}), [key]: at });
   }
 
-  /** Drops the keys sent before `before` (ms). */
+  /** Drops the keys sent before `before` (ms). Invitation keys stay, so an old invitation is not sent again. */
   prune(before: number): void {
     const data = this.read();
     if (!data) return;
-    this.write(Object.fromEntries(Object.entries(data).filter(([, at]) => at >= before)));
+    const keep = ([key, at]: [string, number]) => at >= before || key === 'started' || key.startsWith('invite.');
+    this.write(Object.fromEntries(Object.entries(data).filter(keep)));
   }
 }

@@ -46,6 +46,11 @@ describe('statusOf', () => {
     expect(statusOf([forged], rootB64, me)).toBeUndefined();
   });
 
+  it('an answer to the series a split came from counts', () => {
+    const list = [response(me, 1, 'declined')];
+    expect(statusOf(list, ['uhCkkNEWROOT', rootB64], me)).toBe('declined');
+  });
+
   it('a deleted answer does not count', () => {
     expect(statusOf([{ ...response(me, 1, 'accepted'), deleted: true }], rootB64, me)).toBeUndefined();
   });

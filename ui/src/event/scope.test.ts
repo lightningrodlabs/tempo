@@ -112,3 +112,50 @@ describe('planDelete', () => {
     expect(planDelete(series, key(3), 'all')).toEqual({ remove: true });
   });
 });
+
+describe('review fixes', () => {
+  const weekly: EventContent = {
+    v: 1, title: 'Sync', tags: [], start: '2027-01-04T10:00', end: '2027-01-04T11:00', tz: 'UTC',
+    rrule: 'FREQ=WEEKLY;BYDAY=MO', exdates: ['2027-01-18T10:00'],
+  };
+  const keysOf = (e: EventContent) =>
+    occurrences(e, Temporal.Instant.from('2027-01-01T00:00Z'), Temporal.Instant.from('2027-02-01T00:00Z')).map((o) => o.key);
+  const toTuesday = (e: EventContent, k: string) => {
+    const o = occurrences(e, Temporal.Instant.from('2027-01-01T00:00Z'), Temporal.Instant.from('2027-02-01T00:00Z')).find((x) => x.key === k)!.event;
+    const d = Temporal.PlainDateTime.from(o.start).add({ days: 1 });
+    return { ...o, start: d.toString({ smallestUnit: 'minute' }), end: d.add({ hours: 1 }).toString({ smallestUnit: 'minute' }) };
+  };
+
+  it('all moves a weekly series to the new weekday and keeps its exdate', () => {
+    const plan = planEdit(weekly, '2027-01-11T10:00', 'all', toTuesday(weekly, '2027-01-11T10:00'));
+    expect(plan.update!.rrule).toBe('FREQ=WEEKLY;BYDAY=TU');
+    expect(keysOf(plan.update!)).toEqual(['2027-01-05T10:00', '2027-01-12T10:00', '2027-01-26T10:00']);
+  });
+
+  it('following moves the new series to the new weekday', () => {
+    const plan = planEdit(weekly, '2027-01-11T10:00', 'following', toTuesday(weekly, '2027-01-11T10:00'));
+    expect(plan.create!.rrule).toBe('FREQ=WEEKLY;BYDAY=TU');
+    expect(keysOf(plan.create!)).toEqual(['2027-01-12T10:00', '2027-01-26T10:00']);
+  });
+
+  it('a monthly day moves with the occurrence', () => {
+    const monthly = { ...weekly, rrule: 'FREQ=MONTHLY;BYMONTHDAY=4', exdates: [] };
+    const plan = planEdit(monthly, '2027-01-04T10:00', 'all', toTuesday(monthly, '2027-01-04T10:00'));
+    expect(plan.update!.rrule).toBe('FREQ=MONTHLY;BYMONTHDAY=5');
+  });
+
+  it('all from a moved occurrence shifts only by the new move, and keeps the series fields', () => {
+    const daily = { ...series, overrides: { [key(2)]: { title: 'Special', start: '2027-01-05T15:00', end: '2027-01-05T15:15' } } };
+    const plan = planEdit(daily, key(2), 'all', { ...occ(daily, 2), location: 'Room 2' });
+    expect(plan.update).toMatchObject({ start: series.start, title: 'Standup', location: 'Room 2' });
+  });
+
+  it('switching to all day keeps the exdates and overrides', () => {
+    const s = { ...series, exdates: [key(3)], overrides: { [key(4)]: { title: 'b' } } };
+    const o = occ(s, 2);
+    const plan = planEdit(s, key(2), 'all', { ...o, allDay: true, tz: undefined, start: '2027-01-05', end: '2027-01-06' });
+    expect(plan.update!.exdates).toEqual(['2027-01-06']);
+    expect(Object.keys(plan.update!.overrides!)).toEqual(['2027-01-07']);
+    expect(plan.update).toMatchObject({ allDay: true, start: '2027-01-04', end: '2027-01-05' });
+  });
+});

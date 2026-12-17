@@ -5,7 +5,7 @@ import { parseEvent, serializeEvent, type EventContent } from '../event/model';
 import { bucketsFor } from '../event/time';
 import { isRepeating } from '../event/repeat';
 import type { Plan } from '../event/scope';
-import { responsesOf, type Status } from '../event/response';
+import { responsesOf, rootsOf, type Status } from '../event/response';
 import type { ActionHash } from '@holochain/client';
 
 /** The members of a group, as its profiles know them. */
@@ -152,7 +152,11 @@ export class GroupStore {
       return;
     }
     if (plan.update) await this.updateEvent(item, plan.update, people);
-    if (plan.create) await this.createEvent(plan.create, { edit: item.record.edit, people });
+    if (plan.create) {
+      // The new series keeps the root of the first series, so answers to it still count.
+      const splitFrom = plan.create.splitFrom ?? rootsOf(item)[1] ?? encodeHashToBase64(item.root);
+      await this.createEvent({ ...plan.create, splitFrom }, { edit: item.record.edit, people });
+    }
   }
 
   /** Loads the responses to the event `root`. */
