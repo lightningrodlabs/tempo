@@ -47,6 +47,8 @@ The DNA has one entry type, `TempoRecord`: a kind, a creator, an edit rule, a li
 
 Validation cannot stop a person who was removed from `people` from writing against an older revision. The coordinator resolves each update tree with `crates/revision_tree`, in which revocation wins over concurrent writes. That crate's README gives the rule and its sources.
 
+Events can repeat with an iCalendar RRULE. The UI expands them in their own time zone, so a 10:00 meeting stays at 10:00 across daylight saving changes. A change to one occurrence asks whether it applies to this event, this and following events, or all events. Invited people answer yes, maybe or no. Moss notifications ("You are scheduled" and reminders) come only from the view of one group, because Moss refuses them in the cross-group view. The logic is in `ui/src/event/` and `ui/src/notify/`.
+
 ## Build
 
 ```sh

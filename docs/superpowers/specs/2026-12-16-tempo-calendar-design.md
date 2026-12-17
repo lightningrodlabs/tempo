@@ -186,6 +186,9 @@ Buckets are plain text made by the UI:
 - `<kind>.repeating`: for each repeating item.
 - `invited.<agent key>`: for each agent in `people` of an event. The UI reads
   its own bucket to find new invitations.
+- `response.<agent key>`: for each response, under its author. A person reads
+  all of their own answers in one call. Reminders and the declined style
+  need them for every visible event. (Added in phase 2.)
 
 When an item moves to another month, the editor adds the new bucket. Old
 bucket links stay. The UI filters each record by its real dates, so a stale
