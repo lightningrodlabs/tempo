@@ -91,6 +91,7 @@
 
 <sl-dialog
   bind:this={dialog}
+  style="--width: 36rem"
   label={draft.mode === 'new' ? 'New event' : readOnly ? 'Event' : 'Edit event'}
   on:sl-request-close={onRequestClose}
   on:sl-after-hide={afterHide}
@@ -165,10 +166,12 @@
   }
   .row {
     display: flex;
+    flex-wrap: wrap;
     gap: 12px;
   }
   .row > * {
-    flex: 1;
+    flex: 1 1 14rem;
+    min-width: 0;
   }
   .footer {
     display: flex;

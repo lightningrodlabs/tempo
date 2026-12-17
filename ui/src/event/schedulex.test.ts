@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { encodeHashToBase64 } from '@holochain/client';
 import { Temporal } from 'temporal-polyfill';
 import { fromScheduleX, idOf, parseId, toScheduleX } from './schedulex';
 import type { EventContent } from './model';
@@ -41,8 +42,10 @@ describe('fromScheduleX', () => {
 
 describe('ids', () => {
   it('round-trips', () => {
-    const id = idOf('g1', root);
-    expect(parseId(id).groupId).toBe('g1');
-    expect(parseId(id).root).toBe(id.split('|')[1]);
+    const id = idOf('uhC0k-group_id', root);
+    expect(parseId(id)).toEqual({ groupId: 'uhC0k-group_id', root: encodeHashToBase64(root) });
+  });
+  it('uses only the characters Schedule-X accepts', () => {
+    expect(idOf('uhC0k-group_id', root)).toMatch(/^[a-zA-Z0-9_-]*$/);
   });
 });

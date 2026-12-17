@@ -21,13 +21,16 @@ export interface ScheduleXEvent {
   description?: string;
 }
 
+/** Base64 length of a 39-byte hash: the root ends every id, so its length splits the id. */
+const HASH_B64 = 53;
+
+/** Schedule-X accepts only [a-zA-Z0-9_-] in ids, which base64url hashes already use. */
 export function idOf(groupId: string, root: ActionHash): string {
-  return `${groupId}|${encodeHashToBase64(root)}`;
+  return `${groupId}-${encodeHashToBase64(root)}`;
 }
 
 export function parseId(id: string): { groupId: string; root: string } {
-  const at = id.lastIndexOf('|');
-  return { groupId: id.slice(0, at), root: id.slice(at + 1) };
+  return { groupId: id.slice(0, -HASH_B64 - 1), root: id.slice(-HASH_B64) };
 }
 
 /** Schedule-X takes an inclusive end for all-day events, so the stored exclusive end loses a day. */

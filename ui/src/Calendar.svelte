@@ -87,11 +87,11 @@
           const ci = byId.get(String(clicked.id));
           if (ci) draft = { mode: 'edit', groupId: ci.groupId, item: ci.item, event: ci.event };
         },
-        onDoubleClickDateTime(dt) {
+        onClickDateTime(dt) {
           const at = dt.round({ smallestUnit: 'minute', roundingIncrement: 15, roundingMode: 'floor' });
           draft = { mode: 'new', event: newEvent({ dateTime: at.toPlainDateTime().toString(), tz }) };
         },
-        onDoubleClickDate(date) {
+        onClickDate(date) {
           draft = { mode: 'new', event: newEvent({ date: date.toString() }) };
         },
       },
