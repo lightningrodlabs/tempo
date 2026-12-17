@@ -156,6 +156,37 @@ describe('GroupStore', () => {
     expect(fake.notified[0].peers).toEqual([peer]);
   });
 
+  it('respond creates once, then updates', async () => {
+    const { fake, g } = store();
+    const event = makeItem(3, 1, ev('Review'));
+    await g.respond(event, 'accepted');
+    expect(fake.created[0]).toMatchObject({
+      kind: 'response', edit: 'Creator', related_to: [event.root], buckets: [`response.${b64(fake.myPubKey)}`],
+    });
+    expect(JSON.parse(fake.created[0].content)).toEqual({ v: 1, event: b64(event.root), status: 'accepted' });
+    await g.respond(event, 'declined');
+    expect(fake.created.length).toBe(1);
+    expect(fake.updated.length).toBe(1);
+    expect(fake.updated[0].root).toEqual(fake.createdItems[0].root);
+    expect(JSON.parse(fake.updated[0].content).status).toBe('declined');
+    expect(fake.notified.length).toBe(2);
+  });
+
+  it('respond for an occurrence creates a separate response', async () => {
+    const { fake, g } = store();
+    const event = makeItem(3, 1, ev('Review'));
+    await g.respond(event, 'accepted');
+    await g.respond(event, 'declined', '2026-12-18T10:00');
+    expect(fake.created.length).toBe(2);
+    expect(JSON.parse(fake.created[1].content).occurrence).toBe('2026-12-18T10:00');
+  });
+
+  it('loadResponses reads the related responses', async () => {
+    const { fake, g } = store();
+    await g.loadResponses(new Uint8Array(39).fill(3));
+    expect(fake.relatedReads).toEqual([[b64(new Uint8Array(39).fill(3)), 'response']]);
+  });
+
   it('marks a deleted item and notifies', async () => {
     const { fake, g } = store();
     const item = await g.createEvent(ev('Standup'));

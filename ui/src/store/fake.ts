@@ -1,4 +1,4 @@
-import type { ActionHash } from '@holochain/client';
+import { encodeHashToBase64, type ActionHash } from '@holochain/client';
 import type { CreateInput, Item, TempoClient, TempoSignal, UpdateInput } from '../tempo/client';
 
 /** Test double of TempoClient. Buckets are set by the test. */
@@ -7,6 +7,10 @@ export class FakeTempo {
   buckets = new Map<string, Item[]>();
   bucketReads: string[] = [];
   created: CreateInput[] = [];
+  /** The items that createRecord returned, in order. */
+  createdItems: Item[] = [];
+  related = new Map<string, Item[]>();
+  relatedReads: [string, string][] = [];
   updated: UpdateInput[] = [];
   deleted: ActionHash[] = [];
   notified: { peers: unknown[]; signal: TempoSignal }[] = [];
@@ -22,18 +26,28 @@ export class FakeTempo {
     return this.buckets.get(bucket) ?? [];
   }
 
+  async getRelated(base: ActionHash, kind: string) {
+    this.relatedReads.push([encodeHashToBase64(base), kind]);
+    return this.related.get(`${encodeHashToBase64(base)}|${kind}`) ?? [];
+  }
+
   async createRecord(input: CreateInput): Promise<Item> {
     this.created.push(input);
     const root = new Uint8Array(39).fill(this.next++);
-    return { root, latest: root, author: this.myPubKey, timestamp: this.next, deleted: false,
+    const item: Item = { root, latest: root, author: this.myPubKey, timestamp: this.next, deleted: false,
       record: { kind: input.kind, creator: this.myPubKey, edit: input.edit, people: input.people, content: input.content } };
+    this.createdItems.push(item);
+    return item;
   }
 
   async updateRecord(input: UpdateInput): Promise<Item> {
     this.updated.push(input);
     const latest = new Uint8Array(39).fill(this.next++);
+    // A record this fake created keeps its kind, creator and edit rule, as the zome does.
+    const first = this.createdItems.find((i) => encodeHashToBase64(i.root) === encodeHashToBase64(input.root));
     return { root: input.root, latest, author: this.myPubKey, timestamp: this.next, deleted: false,
-      record: { kind: 'event', creator: this.myPubKey, edit: 'Anyone', people: input.people, content: input.content } };
+      record: { kind: first?.record.kind ?? 'event', creator: first?.record.creator ?? this.myPubKey, edit: first?.record.edit ?? 'Anyone',
+        people: input.people, content: input.content } };
   }
 
   async deleteRecord(revision: ActionHash) {

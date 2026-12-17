@@ -2,6 +2,7 @@ import 'temporal-polyfill/global';
 import { describe, expect, it } from 'vitest';
 import { get } from 'svelte/store';
 import { Temporal } from 'temporal-polyfill';
+import { encodeHashToBase64 } from '@holochain/client';
 import { CalendarStore } from './calendar-store';
 import { GroupStore } from './group-store';
 import { FakeTempo, makeItem } from './fake';
@@ -32,8 +33,8 @@ describe('CalendarStore', () => {
     const b = group('b');
     const cal = new CalendarStore([a.g, b.g], 'UTC');
     await cal.setRange(Temporal.PlainDate.from('2026-11-30'), Temporal.PlainDate.from('2027-01-04'));
-    expect(a.fake.bucketReads).toEqual(['event.2026-11', 'event.2026-12', 'event.2027-01', 'event.repeating']);
-    expect(b.fake.bucketReads.length).toBe(4);
+    expect(a.fake.bucketReads.slice(0, 4)).toEqual(['event.2026-11', 'event.2026-12', 'event.2027-01', 'event.repeating']);
+    expect(b.fake.bucketReads.length).toBe(5);
     expect(cal.group('b')).toBe(b.g);
   });
 });
@@ -71,18 +72,33 @@ describe('CalendarStore repeating events', () => {
   });
 });
 
+describe('CalendarStore answers', () => {
+  it('an event I declined carries myStatus declined', async () => {
+    const a = group('a');
+    const event = makeItem(1, 1, ev('Review'));
+    a.g.merge([event]);
+    await a.g.respond(event, 'declined');
+    const cal = new CalendarStore([a.g], 'UTC');
+    await cal.setRange(Temporal.PlainDate.from('2026-12-16'), Temporal.PlainDate.from('2026-12-18'));
+    const shown = get(cal.events);
+    expect(shown.length).toBe(1);
+    expect(shown[0].myStatus).toBe('declined');
+    expect(a.fake.bucketReads).toContain(`response.${encodeHashToBase64(a.fake.myPubKey)}`);
+  });
+});
+
 describe('CalendarStore range at month edges', () => {
   it('also reads the next UTC month for a range that ends on the last day of a month', async () => {
     const a = group('a');
     const cal = new CalendarStore([a.g], 'America/New_York');
     await cal.setRange(Temporal.PlainDate.from('2027-01-25'), Temporal.PlainDate.from('2027-01-31'));
-    expect(a.fake.bucketReads).toEqual(['event.2027-01', 'event.2027-02', 'event.repeating']);
+    expect(a.fake.bucketReads.slice(0, 3)).toEqual(['event.2027-01', 'event.2027-02', 'event.repeating']);
   });
 
   it('also reads the previous UTC month for a range that starts on the first day of a month', async () => {
     const a = group('a');
     const cal = new CalendarStore([a.g], 'Europe/Berlin');
     await cal.setRange(Temporal.PlainDate.from('2027-03-01'), Temporal.PlainDate.from('2027-03-07'));
-    expect(a.fake.bucketReads).toEqual(['event.2027-02', 'event.2027-03', 'event.repeating']);
+    expect(a.fake.bucketReads.slice(0, 3)).toEqual(['event.2027-02', 'event.2027-03', 'event.repeating']);
   });
 });

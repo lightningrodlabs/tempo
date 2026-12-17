@@ -96,6 +96,10 @@ export class TempoClient {
     return this.call('get_bucket', bucket);
   }
 
+  getRelated(base: ActionHash, kind: string): Promise<Item[]> {
+    return this.call('get_related', { base, kind });
+  }
+
   notify(peers: AgentPubKey[], signal: TempoSignal): Promise<void> {
     return this.call('notify', { peers, signal });
   }

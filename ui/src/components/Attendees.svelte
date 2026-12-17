@@ -1,0 +1,131 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { encodeHashToBase64, type AgentPubKey } from '@holochain/client';
+  import '@shoelace-style/shoelace/dist/components/button/button.js';
+  import '@shoelace-style/shoelace/dist/components/button-group/button-group.js';
+  import '@shoelace-style/shoelace/dist/components/checkbox/checkbox.js';
+  import type { GroupStore } from '../store/group-store';
+  import type { Item } from '../tempo/client';
+  import { statusOf, type Status } from '../event/response';
+
+  export let group: GroupStore;
+  export let item: Item;
+  /** The occurrence key, for a repeating event. */
+  export let occurrence: string | undefined;
+
+  const LABELS: Record<Status, string> = { accepted: 'Yes', maybe: 'Maybe', declined: 'No' };
+  const CHOICES: Status[] = ['accepted', 'maybe', 'declined'];
+  const me = group.client.myPubKey;
+  const meKey = encodeHashToBase64(me);
+  const root = encodeHashToBase64(item.root);
+  const everyone = (() => {
+    try {
+      return !!JSON.parse(item.record.content).everyone;
+    } catch {
+      return false;
+    }
+  })();
+
+  let invitees: AgentPubKey[] = item.record.people;
+  let names = new Map<string, string>();
+  let onlyThis = false;
+  let busy = false;
+  let error = '';
+
+  $: items = group.items;
+  $: responses = [...$items.values()];
+  $: isCreator = encodeHashToBase64(item.record.creator) === meKey;
+  $: invited = !isCreator && (everyone || invitees.some((a) => encodeHashToBase64(a) === meKey));
+  $: mine = statusOf(responses, root, me, occurrence);
+
+  onMount(async () => {
+    try {
+      await group.loadResponses(item.root);
+      if (everyone) invitees = await group.directory.members();
+      const pairs = await Promise.all(
+        invitees.map(async (a) => [encodeHashToBase64(a), (await group.directory.nickname(a)) ?? 'Unknown'] as const),
+      );
+      names = new Map(pairs);
+    } catch (e) {
+      console.warn('[Tempo] could not load the answers', e);
+    }
+  });
+
+  async function answer(status: Status) {
+    busy = true;
+    error = '';
+    try {
+      await group.respond(item, status, onlyThis ? occurrence : undefined);
+    } catch (e: any) {
+      error = e?.message ?? String(e);
+    }
+    busy = false;
+  }
+
+  const statusText = (agent: AgentPubKey) => {
+    const s = statusOf(responses, root, agent, occurrence);
+    return s ? LABELS[s] : 'no answer';
+  };
+</script>
+
+{#if invitees.length || everyone}
+  <div class="attendees">
+    <div class="title">{everyone ? 'Everyone in the group' : 'Invited'}</div>
+    <ul>
+      {#each invitees as agent (encodeHashToBase64(agent))}
+        <li>
+          <span>{names.get(encodeHashToBase64(agent)) ?? '…'}</span>
+          <span class="status">{statusText(agent)}</span>
+        </li>
+      {/each}
+    </ul>
+    {#if invited}
+      <div class="answer">
+        <span>Going?</span>
+        <sl-button-group>
+          {#each CHOICES as s}
+            <sl-button size="small" variant={mine === s ? 'primary' : 'default'} disabled={busy}
+              on:click={() => answer(s)}>{LABELS[s]}</sl-button>
+          {/each}
+        </sl-button-group>
+        {#if occurrence}
+          <sl-checkbox size="small" checked={onlyThis} on:sl-change={() => (onlyThis = !onlyThis)}>Only this occurrence</sl-checkbox>
+        {/if}
+      </div>
+      {#if error}<div class="error">{error}</div>{/if}
+    {/if}
+  </div>
+{/if}
+
+<style>
+  .attendees {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 14px;
+  }
+  .title {
+    font-weight: 600;
+  }
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    display: flex;
+    justify-content: space-between;
+  }
+  .status {
+    color: #555;
+  }
+  .answer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .error {
+    color: #b00020;
+  }
+</style>

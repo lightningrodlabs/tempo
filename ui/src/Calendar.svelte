@@ -76,9 +76,11 @@
       items.map((ci) => {
         const sx = toScheduleX(ci, tz) as any;
         const group = calendar.group(ci.groupId)!;
-        if (!mayEdit(ci.item.record, group.client.myPubKey)) {
-          sx._options = { disableDND: true, disableResize: true };
-        }
+        const options: Record<string, unknown> = {};
+        if (!mayEdit(ci.item.record, group.client.myPubKey)) Object.assign(options, { disableDND: true, disableResize: true });
+        if (ci.myStatus === 'declined') options.additionalClasses = ['tempo-declined'];
+        if (ci.myStatus === 'maybe') options.additionalClasses = ['tempo-maybe'];
+        if (Object.keys(options).length) sx._options = options;
         return sx;
       }),
     );
@@ -188,6 +190,13 @@
     width: 10px;
     height: 10px;
     border-radius: 50%;
+  }
+  :global(.sx__event.tempo-declined) {
+    opacity: 0.5;
+    text-decoration: line-through;
+  }
+  :global(.sx__event.tempo-maybe) {
+    border: 1px dashed currentColor;
   }
   .sx-wrapper {
     height: calc(100% - 40px);

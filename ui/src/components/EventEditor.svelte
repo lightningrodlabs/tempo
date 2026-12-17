@@ -21,6 +21,7 @@
   import { parseEvent, serializeEvent } from '../event/model';
   import { externalFrom, externalText, remindersFrom, remindersText, tagsFrom, toggleAllDay } from '../event/draft';
   import PeopleField from './PeopleField.svelte';
+  import Attendees from './Attendees.svelte';
   import { mayEdit } from '../tempo/client';
   import { isRepeating } from '../event/repeat';
   import { planDelete, planEdit, type Scope } from '../event/scope';
@@ -221,6 +222,10 @@
       on:sl-input={on((v) => (event.description = v || undefined))}></sl-textarea>
     <sl-input label="Tags (comma separated)" value={tagsText} disabled={readOnly}
       on:sl-input={on((v) => (tagsText = v))}></sl-input>
+
+    {#if draft.mode === 'edit'}
+      <Attendees {group} item={draft.item} occurrence={repeating ? draft.occurrence : undefined} />
+    {/if}
 
     {#if error}<div class="error">{error}</div>{/if}
   </div>

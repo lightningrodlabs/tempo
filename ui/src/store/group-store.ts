@@ -1,10 +1,12 @@
 import { encodeHashToBase64, type AgentPubKey } from '@holochain/client';
-import { writable, type Readable, type Writable } from 'svelte/store';
+import { get, writable, type Readable, type Writable } from 'svelte/store';
 import type { EditRule, Item, TempoClient } from '../tempo/client';
 import { parseEvent, serializeEvent, type EventContent } from '../event/model';
 import { bucketsFor } from '../event/time';
 import { isRepeating } from '../event/repeat';
 import type { Plan } from '../event/scope';
+import { responsesOf, type Status } from '../event/response';
+import type { ActionHash } from '@holochain/client';
 
 /** The members of a group, as its profiles know them. */
 export interface Directory {
@@ -151,6 +153,41 @@ export class GroupStore {
     }
     if (plan.update) await this.updateEvent(item, plan.update, people);
     if (plan.create) await this.createEvent(plan.create, { edit: item.record.edit, people });
+  }
+
+  /** Loads the responses to the event `root`. */
+  async loadResponses(root: ActionHash): Promise<void> {
+    this.merge(await this.client.getRelated(root, 'response'));
+  }
+
+  /** Loads all of the viewer's own responses in this group. */
+  async loadMyResponses(): Promise<void> {
+    this.merge(await this.client.getBucket(`response.${encodeHashToBase64(this.client.myPubKey)}`));
+  }
+
+  /**
+   * Answers the event, or one occurrence of it. Updates the viewer's earlier answer with the same
+   * scope, or creates a new response.
+   */
+  async respond(event: Item, status: Status, occurrence?: string): Promise<Item> {
+    const eventRoot = encodeHashToBase64(event.root);
+    const content = JSON.stringify({ v: 1, event: eventRoot, status, ...(occurrence ? { occurrence } : {}) });
+    const own = responsesOf(get(this.items).values(), eventRoot, this.client.myPubKey)
+      .filter((r) => r.content.occurrence === occurrence)
+      .sort((a, b) => b.item.timestamp - a.item.timestamp)[0];
+    const item = own
+      ? await this.client.updateRecord({ root: own.item.root, previous: own.item.latest, people: [], content, add_buckets: [] })
+      : await this.client.createRecord({
+          kind: 'response',
+          edit: 'Creator',
+          people: [],
+          content,
+          buckets: [`response.${encodeHashToBase64(this.client.myPubKey)}`],
+          related_to: [event.root],
+        });
+    this.merge([item]);
+    await this.tell(item);
+    return item;
   }
 
   /** Merges the items of incoming signals. Returns the stop function. */

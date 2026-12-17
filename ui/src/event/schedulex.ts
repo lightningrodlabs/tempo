@@ -3,6 +3,7 @@ import { Temporal } from 'temporal-polyfill';
 import type { EventContent } from './model';
 import { toViewer, type Point } from './time';
 import type { Item } from '../tempo/client';
+import type { Status } from './response';
 
 /** An event of one group, as the calendar shows it. */
 export interface CalendarItem {
@@ -14,6 +15,8 @@ export interface CalendarItem {
   occurrence: string;
   /** The stored content of the record. */
   series: EventContent;
+  /** The viewer's answer, if they answered. */
+  myStatus?: Status;
 }
 
 export interface ScheduleXEvent {
