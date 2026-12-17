@@ -31,6 +31,8 @@ export function eventBuckets(e: EventContent): string[] {
 }
 /** How long a signal item shows without a read that confirms it. */
 const OVERLAY_MS = 60_000;
+/** When to read a signaled record, in ms after the signal, until a read confirms it. */
+const CONFIRM_MS = [2_000, 10_000, 30_000, 55_000];
 
 /** The events of one group's Tempo cell. */
 export class GroupStore {
@@ -194,8 +196,46 @@ export class GroupStore {
     return item;
   }
 
-  /** Merges the items of incoming signals. Returns the stop function. */
+  /** Whether a read returned `item`'s root at a revision at least as new. */
+  private confirmed(item: Item): boolean {
+    const have = this.resolved.get(encodeHashToBase64(item.root));
+    return !!have && have.timestamp >= item.timestamp;
+  }
+
+  /**
+   * Reads each signaled root a few times, until a read returns it, so it does not drop when
+   * its 60 s overlay ends. Gossip usually brings the record within seconds.
+   */
+  private confirm(items: Item[], timers: Set<ReturnType<typeof setTimeout>>): void {
+    for (const item of items) {
+      const attempt = (i: number) => {
+        const t = setTimeout(async () => {
+          timers.delete(t);
+          if (this.confirmed(item)) return;
+          try {
+            const read = await this.client.getItem(item.root);
+            if (read) this.merge([read]);
+          } catch (e) {
+            console.warn('[Tempo] could not read a signaled record', e);
+          }
+          if (!this.confirmed(item) && i + 1 < CONFIRM_MS.length) attempt(i + 1);
+        }, CONFIRM_MS[i] - (CONFIRM_MS[i - 1] ?? 0));
+        timers.add(t);
+      };
+      attempt(0);
+    }
+  }
+
+  /** Merges the items of incoming signals and reads them until confirmed. Returns the stop function. */
   start(): () => void {
-    return this.client.onSignal((s) => this.mergeSignal(s.items));
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const unsubscribe = this.client.onSignal((s) => {
+      this.mergeSignal(s.items);
+      this.confirm(s.items, timers);
+    });
+    return () => {
+      unsubscribe();
+      timers.forEach(clearTimeout);
+    };
   }
 }

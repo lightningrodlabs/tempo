@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
 import { encodeHashToBase64 } from '@holochain/client';
 import { GroupStore } from './group-store';
@@ -211,6 +211,24 @@ describe('GroupStore', () => {
     g.start();
     fake.emit({ type: 'Changed', items: [makeItem(6, 1, ev('from peer'))] });
     expect(titles(g)).toEqual(['from peer']);
+  });
+
+  it('reads a signaled record until a read confirms it, so it stays after 60 s', async () => {
+    vi.useFakeTimers();
+    try {
+      const { fake, g } = store();
+      g.start();
+      const item = makeItem(6, 1, ev('from peer'));
+      fake.emit({ type: 'Changed', items: [item] });
+      // Gossip brings the record a few seconds later.
+      await vi.advanceTimersByTimeAsync(5_000);
+      fake.items.set(b64(item.root), item);
+      await vi.advanceTimersByTimeAsync(70_000);
+      expect(titles(g)).toEqual(['from peer']);
+      expect(fake.itemReads.length).toBeGreaterThan(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps a write when notify fails', async () => {

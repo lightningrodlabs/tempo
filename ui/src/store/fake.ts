@@ -6,6 +6,9 @@ export class FakeTempo {
   myPubKey = new Uint8Array(39).fill(1);
   buckets = new Map<string, Item[]>();
   bucketReads: string[] = [];
+  /** Items by root (base64), for getItem. */
+  items = new Map<string, Item>();
+  itemReads: string[] = [];
   created: CreateInput[] = [];
   /** The items that createRecord returned, in order. */
   createdItems: Item[] = [];
@@ -19,6 +22,12 @@ export class FakeTempo {
 
   asClient(): TempoClient {
     return this as unknown as TempoClient;
+  }
+
+  async getItem(root: ActionHash) {
+    const key = encodeHashToBase64(root);
+    this.itemReads.push(key);
+    return this.items.get(key) ?? null;
   }
 
   async getBucket(bucket: string) {

@@ -1,5 +1,5 @@
 import 'temporal-polyfill/global';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Temporal } from 'temporal-polyfill';
 import { encodeHashToBase64 } from '@holochain/client';
 import type { FrameNotification } from '@theweave/api';
@@ -91,5 +91,35 @@ describe('Notifier', () => {
     await notifier.tick();
     await notifier.tick();
     expect(sent.length).toBe(1);
+  });
+
+  it('an invitation that arrives only by signal is sent on the next tick', async () => {
+    const { notifier, sent, invite, fake } = setup();
+    notifier['group'].start();
+    await notifier.refresh();
+    await notifier.tick();
+    const item = invite('Signal');
+    fake.buckets.clear();
+    fake.emit({ type: 'Changed', items: [item] });
+    await notifier.tick();
+    expect(sent.length).toBe(1);
+    expect(sent[0][0].body).toContain('Signal');
+  });
+
+  it('a signal starts a tick at once, without waiting for the timer', async () => {
+    vi.useFakeTimers();
+    try {
+      const { notifier, sent, invite, fake } = setup();
+      const stop = notifier.start();
+      await vi.advanceTimersByTimeAsync(10);
+      const item = invite('Now');
+      fake.buckets.clear();
+      fake.emit({ type: 'Changed', items: [item] });
+      await vi.advanceTimersByTimeAsync(10);
+      expect(sent.length).toBe(1);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

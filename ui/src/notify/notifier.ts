@@ -55,6 +55,7 @@ export class Notifier {
     // On the first run on this device, the invitations that already exist are not news.
     const send = planned.filter((p) => !(first && p.key.startsWith('invite.'))).map((p) => p.notification);
     if (!send.length) return;
+    console.info('[Tempo] sending notifications', send.map((n) => `${n.title}: ${n.body}`));
     try {
       await this.notify(send);
     } catch (e) {
@@ -62,7 +63,7 @@ export class Notifier {
     }
   }
 
-  /** Refreshes every minute and ticks every 30 seconds. Returns the stop function. */
+  /** Refreshes every minute, ticks every 30 seconds and on each peer signal. Returns the stop function. */
   start(): () => void {
     const refresh = () => {
       this.sent.prune(this.now().epochMilliseconds - KEEP_MS);
@@ -71,9 +72,16 @@ export class Notifier {
     refresh().then(() => this.tick());
     const r = setInterval(refresh, REFRESH_MS);
     const t = setInterval(() => this.tick(), TICK_MS);
+    // A peer's signal carries the new records: merge them and tick at once, so an invitation
+    // does not wait for the timer. Merging twice (the calendar merges too) changes nothing.
+    const unsubscribe = this.group.client.onSignal((s) => {
+      this.group.mergeSignal(s.items);
+      this.tick().catch((e) => console.warn('[Tempo] notifier tick failed', e));
+    });
     return () => {
       clearInterval(r);
       clearInterval(t);
+      unsubscribe();
     };
   }
 }
