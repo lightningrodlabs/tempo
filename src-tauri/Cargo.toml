@@ -1,38 +1,48 @@
 [package]
 name = "tempo-tauri"
 version = "0.1.0"
-description = "Tempo"
-authors = ["eric@harris-braun.com"]
-license = ""
-repository = ""
+description = "Tempo on an in-process Holochain conductor"
+authors = ["Lightningrod Labs"]
 edition = "2021"
-rust-version = "1.70"
-resolver = "2"
+publish = false
 
+# Its own workspace root: the top-level Cargo.toml is the zome workspace
+# (wasm32, pinned hdi/hdk) and excludes this crate.
+[workspace]
+
+# A library so that Android and iOS can link it; `src/main.rs` is the
+# desktop shim over the same `run()`.
 [lib]
-name = "tauri_app_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+name = "tempo_tauri_lib"
+crate-type = ["lib", "cdylib", "staticlib"]
 
 [build-dependencies]
-tauri-build = { version = "2.2.0", default-features = false , features = [] }
+tauri-build = { version = "2.2.0", default-features = false, features = [] }
 
 [dependencies]
-tauri = { version = "2.5.1", features = ["devtools"] }
-tauri-plugin-holochain = { git = "https://github.com/darksoil-studio/tauri-plugin-holochain", branch = "main-0.6.1"}
-holochain = { version = "0.6.1-rc.0", default-features = false, features = ["sqlite-encrypted", "wasmer_sys", "transport-iroh"] }
-holochain_types = { version = "0.6.1-rc.0" }
-lair_keystore = { version = "0.6.3" }
-
+tauri = { version = "2.11", features = ["devtools"] }
+# The plugin from the runtime-tauri fork's moss-0.16 branch, which points
+# Holochain, kitsune2 and lair at the Moss Holochain fork, so this app can
+# join the same networks as Moss. Move this rev and the holochain tag below
+# together, to the tag Moss ships (moss/holochain-checksums.json). Same pins
+# as ../presence/apps/standalone.
+tauri-plugin-holochain = { git = "https://github.com/zippy/runtime-tauri", rev = "e238fc04637fa33f8eb5afc580b1709df1a305f0" }
+tauri-plugin-log = "2"
+# default-features = false as in runtime-tauri: the wasm backend is chosen per
+# target by the runtime crate; `encryption` and `schema` are what it re-adds.
+holochain = { git = "https://github.com/lightningrodlabs/holochain", tag = "holochain-0.7.2-mdns.17", default-features = false, features = ["encryption", "schema"] }
+serde_json = "1"
 log = "0.4"
-tauri-plugin-log = "2.4.0"
-tauri-plugin-opener = "2.2.7"
-tauri-plugin-os = "2.2.1"
-url2 = "0.0.6"
-app_dirs2 = "2.5.5"
-anyhow = "1"
-fs2 = "0.4"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1.0.120"
+
+# Pins Holochain's human-panic for iOS: 2.0.5 and later pull a sysinfo that
+# fails to build there (see ../presence/apps/standalone/src-tauri/Cargo.toml).
+[target.'cfg(target_os = "ios")'.dependencies]
+human-panic = "=2.0.4"
+
+# Without it the conductor, wasmer and lair run unoptimized in dev builds.
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
 
 [profile.release]
 strip = true

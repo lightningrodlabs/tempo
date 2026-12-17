@@ -12,6 +12,5 @@ roles:
       modifiers:
         network_seed: ~
         properties: ~
-        quantum_time: ~
-      version: ~
+      installed_hash: ~
       clone_limit: 5000

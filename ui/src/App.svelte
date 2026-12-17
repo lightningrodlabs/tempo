@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, setContext } from 'svelte';
   import { get } from 'svelte/store';
-  import { AppWebsocket, type AppClient } from '@holochain/client';
+  import { AppWebsocket, isTauriHolochain, type AppClient } from '@holochain/client';
   import { WeaveClient, isWeaveContext, initializeHotReload } from '@theweave/api';
   import '@holochain-open-dev/profiles/dist/elements/profiles-context.js';
   import '@holochain-open-dev/profiles/dist/elements/profile-prompt.js';
@@ -30,7 +30,7 @@
 
   onMount(async () => {
     try {
-      if (import.meta.env.DEV && !(window as any).__HC_LAUNCHER_ENV__ && !isWeaveContext()) {
+      if (import.meta.env.DEV && !(window as any).__HC_LAUNCHER_ENV__ && !isTauriHolochain() && !isWeaveContext()) {
         try { await initializeHotReload(); } catch { /* not in weave dev */ }
       }
 
@@ -45,7 +45,7 @@
         } else {
           throw new Error(`Unsupported Weave render context: ${weaveClient.renderInfo.type}`);
         }
-      } else if ((window as any).__HC_LAUNCHER_ENV__) {
+      } else if ((window as any).__HC_LAUNCHER_ENV__ || isTauriHolochain()) {
         client = await AppWebsocket.connect();
         mode = 'tauri';
       } else {

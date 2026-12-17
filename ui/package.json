@@ -10,10 +10,10 @@
     "package": "rm -f dist.zip && npm run build && cd dist && bestzip ../dist.zip *"
   },
   "dependencies": {
-    "@holochain-open-dev/elements": "^0.601.0",
-    "@holochain-open-dev/profiles": "^0.601.3",
-    "@holochain-open-dev/stores": "^0.601.0",
-    "@holochain/client": "^0.20.4-rc.0",
+    "@holochain-open-dev/elements": "^0.701.0",
+    "@holochain-open-dev/profiles": "^0.702.0",
+    "@holochain-open-dev/stores": "^0.701.0",
+    "@holochain/client": "^0.21.2",
     "@msgpack/msgpack": "^2.7.2",
     "@schedule-x/calendar": "3.7.3",
     "@schedule-x/shared": "3.7.3",
@@ -21,7 +21,7 @@
     "@schedule-x/theme-default": "3.7.3",
     "@shoelace-style/shoelace": "^2.3.0",
     "@square/svelte-store": "^1.0.18",
-    "@theweave/api": "^0.6.6",
+    "@theweave/api": "^0.7.0-rc.7",
     "temporal-polyfill": "0.3.0",
     "uuid": "^10.0.0"
   },

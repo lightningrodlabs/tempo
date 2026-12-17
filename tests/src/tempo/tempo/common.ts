@@ -1,4 +1,4 @@
-import { CallableCell } from '@holochain/tryorama';
+import { CallableCell } from '@holochain-open-dev/tryorama';
 
 // Placeholder helpers — fill in as the tempo zome grows.
 // Pattern: a `sample<EntryType>(cell, partial = {})` factory plus a

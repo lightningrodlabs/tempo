@@ -7,29 +7,39 @@ Collaborative scheduling Holochain hApp, built on the [Schedule-X](https://sched
 ```
 tempo/
 ├── Cargo.toml                  workspace manifest (zomes only)
-├── flake.nix                   holonix + p2p-shipyard dev shell
+├── flake.nix                   holonix 0.7 + runtime-tauri dev shells
 ├── package.json                npm workspaces (ui + tests)
 ├── workdir/                    happ.yaml + web-happ.yaml
-├── dnas/tempo/                 DNA: profiles + tempo (empty) zomes
-├── ui/                         Svelte 5 + Schedule-X frontend
-├── src-tauri/                  Tauri desktop shell
+├── dnas/tempo/                 DNA: profiles + tempo zomes
+├── ui/                         Svelte + Schedule-X frontend
+├── src-tauri/                  Tauri app (desktop + mobile) on runtime-tauri
 ├── tests/                      Tryorama + Vitest
 └── we_dev/                     Moss/Weave dev config
 ```
 
-## Dev shell
+Tempo runs on Holochain 0.7 and Moss 0.16. The Tauri app uses the Moss
+Holochain fork (`holochain-0.7.2-mdns.17`), with the same pins as
+`../presence/apps/standalone`.
 
-```sh
-nix develop
-```
+## Dev shells
+
+| Shell | Command | Use |
+|---|---|---|
+| default | `nix develop` | zomes, happ, UI, tests, Moss, hc-spin |
+| tauri | `nix develop .#tauri` | Tauri desktop app |
+| tauriAndroid | `nix develop .#tauriAndroid` | Tauri Android app |
+
+Build the happ in the default shell (`npm run build:happ`) before you run a
+Tauri script. The Tauri shell's Rust toolchain does not link the zomes.
 
 ## Run
 
-| Target   | Command                  | Notes |
-|----------|--------------------------|-------|
-| Electron | `npm start`              | default; 2 agents via `hc-spin` |
-| Tauri    | `npm run start:tauri`    | 2 windows |
-| Moss     | `npm run start:moss`     | Zippy + Zerbina in a group |
+| Target | Command | Notes |
+|---|---|---|
+| Electron | `npm start` | 2 agents with `hc-spin` |
+| Moss | `npm run start:moss` | Zippy and Zerbina in one group |
+| Tauri | `npm run start:tauri` | 2 windows, local bootstrap and relay server |
+| Android | `npm run start:android` | Run `npm run tauri android init` once first |
 
 ## Build
 
@@ -37,4 +47,6 @@ nix develop
 npm run build:happ      # zomes + tempo.happ
 npm run package         # web-happ (zipped UI + happ)
 npm run test            # tryorama smoke test
+npm run build:tauri     # desktop installer
+npm run build:android   # Android APK/AAB
 ```

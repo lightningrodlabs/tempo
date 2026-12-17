@@ -6,10 +6,11 @@
   },
   "dependencies": {
     "@msgpack/msgpack": "^2.7.0",
-    "@holochain/client": "^0.20.0",
-    "@holochain/tryorama": "^0.19.1",
+    "@holochain/client": "^0.21.2",
     "typescript": "^5.0.0",
-    "vitest": "^1.0.0"
+    "vitest": "^1.0.0",
+    "@holochain-open-dev/tryorama": "^0.21.0",
+    "@holochain-open-dev/utils": "^0.701.0"
   },
   "type": "module"
 }
