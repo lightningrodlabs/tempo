@@ -21,6 +21,10 @@
   import { createViewFourDays } from './event/four-days';
   import { mayEdit } from './tempo/client';
   import EventEditor, { type EditorDraft } from './components/EventEditor.svelte';
+  import ScopeDialog from './components/ScopeDialog.svelte';
+  import { isRepeating } from './event/repeat';
+  import { planEdit, type Scope } from './event/scope';
+  import type { EventContent } from './event/model';
 
   export let calendar: CalendarStore;
 
@@ -46,8 +50,28 @@
     console.error('[Tempo]', e);
   }
 
+  /** A drag of a repeating occurrence, waiting for the person to choose a scope. */
+  let pendingMove: { ci: CalendarItem; moved: EventContent } | undefined;
+
+  /** Shows the events again, so that Schedule-X puts a moved event back where it was. */
+  function putBack(e?: unknown) {
+    if (e) report(e);
+    show([...byId.values()]);
+  }
+
+  function moveWithScope(e: CustomEvent<Scope>) {
+    const { ci, moved } = pendingMove!;
+    pendingMove = undefined;
+    calendar.group(ci.groupId)!.apply(ci.item, planEdit(ci.series, ci.occurrence, e.detail, moved)).catch(putBack);
+  }
+
+  function cancelMove() {
+    pendingMove = undefined;
+    putBack();
+  }
+
   function show(items: CalendarItem[]) {
-    byId = new Map(items.map((ci) => [idOf(ci.groupId, ci.item.root), ci]));
+    byId = new Map(items.map((ci) => [idOf(ci.groupId, ci.item.root, ci.occurrence), ci]));
     eventsService.set(
       items.map((ci) => {
         const sx = toScheduleX(ci, tz) as any;
@@ -79,10 +103,11 @@
           const ci = byId.get(String(updated.id));
           if (!ci) return;
           const moved = fromScheduleX(ci.event, { start: updated.start, end: updated.end });
-          calendar.group(ci.groupId)!.updateEvent(ci.item, moved).catch((e) => {
-            report(e);
-            show([...byId.values()]); // put the event back where it was
-          });
+          if (isRepeating(ci.series)) {
+            pendingMove = { ci, moved };
+            return;
+          }
+          calendar.group(ci.groupId)!.updateEvent(ci.item, moved).catch(putBack);
         },
         onEventClick(clicked) {
           const ci = byId.get(String(clicked.id));
@@ -131,6 +156,8 @@
 <div class="sx-wrapper">
   <ScheduleXCalendar {calendarApp} />
 </div>
+
+<ScopeDialog open={!!pendingMove} action="edit" on:choose={moveWithScope} on:cancel={cancelMove} />
 
 {#if draft}
   {#key draft}

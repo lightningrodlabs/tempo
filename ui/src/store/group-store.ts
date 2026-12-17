@@ -1,8 +1,10 @@
 import { encodeHashToBase64, type AgentPubKey } from '@holochain/client';
 import { writable, type Readable, type Writable } from 'svelte/store';
-import type { Item, TempoClient } from '../tempo/client';
+import type { EditRule, Item, TempoClient } from '../tempo/client';
 import { parseEvent, serializeEvent, type EventContent } from '../event/model';
 import { bucketsFor } from '../event/time';
+import { isRepeating } from '../event/repeat';
+import type { Plan } from '../event/scope';
 
 export interface GroupMeta {
   id: string;
@@ -11,6 +13,11 @@ export interface GroupMeta {
 }
 
 const KIND = 'event';
+
+/** The buckets of an event: the repeating bucket, or one per UTC month that it touches. */
+export function eventBuckets(e: EventContent): string[] {
+  return isRepeating(e) ? [`${KIND}.repeating`] : bucketsFor(KIND, e);
+}
 /** How long a signal item shows without a read that confirms it. */
 const OVERLAY_MS = 60_000;
 
@@ -82,13 +89,13 @@ export class GroupStore {
     }
   }
 
-  async createEvent(e: EventContent): Promise<Item> {
+  async createEvent(e: EventContent, opts: { edit?: EditRule; people?: AgentPubKey[] } = {}): Promise<Item> {
     const item = await this.client.createRecord({
       kind: KIND,
-      edit: 'Anyone',
-      people: [],
+      edit: opts.edit ?? 'Anyone',
+      people: opts.people ?? [],
       content: serializeEvent(e),
-      buckets: bucketsFor(KIND, e),
+      buckets: eventBuckets(e),
       related_to: [],
     });
     this.merge([item]);
@@ -98,13 +105,13 @@ export class GroupStore {
 
   async updateEvent(item: Item, e: EventContent): Promise<Item> {
     const old = parseEvent(item.record.content);
-    const have = new Set(old ? bucketsFor(KIND, old) : []);
+    const have = new Set(old ? eventBuckets(old) : []);
     const updated = await this.client.updateRecord({
       root: item.root,
       previous: item.latest,
       people: item.record.people,
       content: serializeEvent(e, item.record.content),
-      add_buckets: bucketsFor(KIND, e).filter((b) => !have.has(b)),
+      add_buckets: eventBuckets(e).filter((b) => !have.has(b)),
     });
     this.merge([updated]);
     await this.tell(updated);
@@ -116,6 +123,16 @@ export class GroupStore {
     const gone = { ...item, deleted: true };
     this.merge([gone]);
     await this.tell(gone);
+  }
+
+  /** Writes a plan for a repeating event. A new series keeps the edit rule and people of `item`. */
+  async apply(item: Item, plan: Plan): Promise<void> {
+    if (plan.remove) {
+      await this.deleteEvent(item);
+      return;
+    }
+    if (plan.update) await this.updateEvent(item, plan.update);
+    if (plan.create) await this.createEvent(plan.create, { edit: item.record.edit, people: item.record.people });
   }
 
   /** Merges the items of incoming signals. Returns the stop function. */

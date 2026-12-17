@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { encodeHashToBase64 } from '@holochain/client';
 import { Temporal } from 'temporal-polyfill';
-import { fromScheduleX, idOf, parseId, toScheduleX } from './schedulex';
+import { fromScheduleX, idOf, toScheduleX } from './schedulex';
 import type { EventContent } from './model';
 import type { Item } from '../tempo/client';
 
@@ -13,14 +12,14 @@ const nyTimed: EventContent = { v: 1, title: 'Call', tags: [], start: '2026-12-1
 
 describe('toScheduleX', () => {
   it('gives an inclusive end for a one-day all-day event', () => {
-    const sx = toScheduleX({ groupId: 'g1', item: item(oneDay), event: oneDay }, 'Europe/Berlin');
+    const sx = toScheduleX({ groupId: 'g1', item: item(oneDay), event: oneDay, series: oneDay, occurrence: oneDay.start }, 'Europe/Berlin');
     expect(sx.start.toString()).toBe('2026-12-17');
     expect(sx.end.toString()).toBe('2026-12-17');
     expect(sx.calendarId).toBe('g1');
   });
 
   it('shows a timed event in the viewer zone', () => {
-    const sx = toScheduleX({ groupId: 'g1', item: item(nyTimed), event: nyTimed }, 'Europe/Berlin');
+    const sx = toScheduleX({ groupId: 'g1', item: item(nyTimed), event: nyTimed, series: nyTimed, occurrence: nyTimed.start }, 'Europe/Berlin');
     expect((sx.start as Temporal.ZonedDateTime).toPlainTime().toString()).toBe('16:00:00');
   });
 });
@@ -41,11 +40,11 @@ describe('fromScheduleX', () => {
 });
 
 describe('ids', () => {
-  it('round-trips', () => {
-    const id = idOf('uhC0k-group_id', root);
-    expect(parseId(id)).toEqual({ groupId: 'uhC0k-group_id', root: encodeHashToBase64(root) });
-  });
-  it('uses only the characters Schedule-X accepts', () => {
-    expect(idOf('uhC0k-group_id', root)).toMatch(/^[a-zA-Z0-9_-]*$/);
+  it('ids of two occurrences differ and use safe characters', () => {
+    const a = idOf('uhC0k-group_id', root, '2027-01-04T09:00');
+    const b = idOf('uhC0k-group_id', root, '2027-01-05T09:00');
+    expect(a).not.toBe(b);
+    expect(a).toMatch(/^[a-zA-Z0-9_-]*$/);
+    expect(idOf('g', root, '2027-01-04')).toMatch(/^[a-zA-Z0-9_-]*$/);
   });
 });

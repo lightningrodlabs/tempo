@@ -81,6 +81,36 @@ describe('GroupStore', () => {
     expect(fake.updated[0].previous).toEqual(item.latest);
   });
 
+  it('a repeating event goes to the repeating bucket', async () => {
+    const { fake, g } = store();
+    await g.createEvent({ ...ev('Standup'), rrule: 'FREQ=DAILY' });
+    expect(fake.created[0].buckets).toEqual(['event.repeating']);
+  });
+
+  it('create keeps the chosen edit rule and people', async () => {
+    const { fake, g } = store();
+    await g.createEvent(ev('Standup'), { edit: 'People', people: [peer] });
+    expect(fake.created[0]).toMatchObject({ edit: 'People', people: [peer] });
+  });
+
+  it('apply writes an update and a create for following', async () => {
+    const { fake, g } = store();
+    const item = await g.createEvent({ ...ev('Standup'), rrule: 'FREQ=DAILY' }, { edit: 'People', people: [peer] });
+    await g.apply(item, { update: { ...ev('Standup'), rrule: 'FREQ=DAILY;UNTIL=20261219T000000Z' }, create: { ...ev('New'), rrule: 'FREQ=DAILY' } });
+    expect(fake.updated.length).toBe(1);
+    expect(fake.updated[0].root).toEqual(item.root);
+    expect(fake.created.length).toBe(2);
+    expect(fake.created[1]).toMatchObject({ edit: 'People', people: [peer] });
+    expect(JSON.parse(fake.created[1].content).title).toBe('New');
+  });
+
+  it('apply removes', async () => {
+    const { fake, g } = store();
+    const item = await g.createEvent(ev('Standup'));
+    await g.apply(item, { remove: true });
+    expect(fake.deleted).toEqual([item.latest]);
+  });
+
   it('marks a deleted item and notifies', async () => {
     const { fake, g } = store();
     const item = await g.createEvent(ev('Standup'));

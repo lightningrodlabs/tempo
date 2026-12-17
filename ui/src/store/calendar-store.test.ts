@@ -1,3 +1,4 @@
+import 'temporal-polyfill/global';
 import { describe, expect, it } from 'vitest';
 import { get } from 'svelte/store';
 import { Temporal } from 'temporal-polyfill';
@@ -31,9 +32,42 @@ describe('CalendarStore', () => {
     const b = group('b');
     const cal = new CalendarStore([a.g, b.g], 'UTC');
     await cal.setRange(Temporal.PlainDate.from('2026-11-30'), Temporal.PlainDate.from('2027-01-04'));
-    expect(a.fake.bucketReads).toEqual(['event.2026-11', 'event.2026-12', 'event.2027-01']);
-    expect(b.fake.bucketReads.length).toBe(3);
+    expect(a.fake.bucketReads).toEqual(['event.2026-11', 'event.2026-12', 'event.2027-01', 'event.repeating']);
+    expect(b.fake.bucketReads.length).toBe(4);
     expect(cal.group('b')).toBe(b.g);
+  });
+});
+
+describe('CalendarStore repeating events', () => {
+  const daily = { ...ev('Standup'), start: '2026-12-15T10:00', end: '2026-12-15T10:15', rrule: 'FREQ=DAILY' };
+
+  it('setRange loads the repeating bucket', async () => {
+    const a = group('a');
+    const cal = new CalendarStore([a.g], 'UTC');
+    await cal.setRange(Temporal.PlainDate.from('2026-12-16'), Temporal.PlainDate.from('2026-12-18'));
+    expect(a.fake.bucketReads).toContain('event.repeating');
+  });
+
+  it('a daily event shows once per day in the range', async () => {
+    const a = group('a');
+    a.g.merge([makeItem(1, 1, daily)]);
+    const cal = new CalendarStore([a.g], 'UTC');
+    await cal.setRange(Temporal.PlainDate.from('2026-12-17'), Temporal.PlainDate.from('2026-12-19'));
+    const shown = get(cal.events);
+    // The range grows by one day each side: Dec 16 to Dec 20.
+    expect(shown.map((e) => e.occurrence)).toEqual([
+      '2026-12-16T10:00', '2026-12-17T10:00', '2026-12-18T10:00', '2026-12-19T10:00', '2026-12-20T10:00',
+    ]);
+    expect(shown[1].event.start).toBe('2026-12-17T10:00');
+    expect(shown[1].series.rrule).toBe('FREQ=DAILY');
+  });
+
+  it('a bad rrule shows one occurrence', async () => {
+    const a = group('a');
+    a.g.merge([makeItem(1, 1, { ...daily, start: '2026-12-17T10:00', end: '2026-12-17T10:15', rrule: 'FREQ=NOPE' })]);
+    const cal = new CalendarStore([a.g], 'UTC');
+    await cal.setRange(Temporal.PlainDate.from('2026-12-17'), Temporal.PlainDate.from('2026-12-19'));
+    expect(get(cal.events).length).toBe(1);
   });
 });
 
@@ -42,13 +76,13 @@ describe('CalendarStore range at month edges', () => {
     const a = group('a');
     const cal = new CalendarStore([a.g], 'America/New_York');
     await cal.setRange(Temporal.PlainDate.from('2027-01-25'), Temporal.PlainDate.from('2027-01-31'));
-    expect(a.fake.bucketReads).toEqual(['event.2027-01', 'event.2027-02']);
+    expect(a.fake.bucketReads).toEqual(['event.2027-01', 'event.2027-02', 'event.repeating']);
   });
 
   it('also reads the previous UTC month for a range that starts on the first day of a month', async () => {
     const a = group('a');
     const cal = new CalendarStore([a.g], 'Europe/Berlin');
     await cal.setRange(Temporal.PlainDate.from('2027-03-01'), Temporal.PlainDate.from('2027-03-07'));
-    expect(a.fake.bucketReads).toEqual(['event.2027-02', 'event.2027-03']);
+    expect(a.fake.bucketReads).toEqual(['event.2027-02', 'event.2027-03', 'event.repeating']);
   });
 });

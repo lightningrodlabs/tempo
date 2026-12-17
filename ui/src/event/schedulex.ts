@@ -8,7 +8,12 @@ import type { Item } from '../tempo/client';
 export interface CalendarItem {
   groupId: string;
   item: Item;
+  /** The occurrence as shown: its own start and end, with any override applied. */
   event: EventContent;
+  /** The occurrence key: its original start. A non-repeating event has its start. */
+  occurrence: string;
+  /** The stored content of the record. */
+  series: EventContent;
 }
 
 export interface ScheduleXEvent {
@@ -21,16 +26,9 @@ export interface ScheduleXEvent {
   description?: string;
 }
 
-/** Base64 length of a 39-byte hash: the root ends every id, so its length splits the id. */
-const HASH_B64 = 53;
-
 /** Schedule-X accepts only [a-zA-Z0-9_-] in ids, which base64url hashes already use. */
-export function idOf(groupId: string, root: ActionHash): string {
-  return `${groupId}-${encodeHashToBase64(root)}`;
-}
-
-export function parseId(id: string): { groupId: string; root: string } {
-  return { groupId: id.slice(0, -HASH_B64 - 1), root: id.slice(-HASH_B64) };
+export function idOf(groupId: string, root: ActionHash, occurrence: string): string {
+  return `${groupId}-${encodeHashToBase64(root)}-${occurrence.replace(/[^a-zA-Z0-9]/g, '')}`;
 }
 
 /** Schedule-X takes an inclusive end for all-day events, so the stored exclusive end loses a day. */
@@ -38,7 +36,7 @@ export function toScheduleX(ci: CalendarItem, viewerTz: string): ScheduleXEvent 
   const r = toViewer(ci.event, viewerTz);
   const end = ci.event.allDay ? (r.end as Temporal.PlainDate).subtract({ days: 1 }) : r.end;
   return {
-    id: idOf(ci.groupId, ci.item.root),
+    id: idOf(ci.groupId, ci.item.root, ci.occurrence),
     title: ci.event.title,
     start: r.start,
     end,

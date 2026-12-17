@@ -1,8 +1,9 @@
-import { derived, type Readable } from 'svelte/store';
-import type { Temporal } from 'temporal-polyfill';
+import { derived, writable, type Readable, type Writable } from 'svelte/store';
+import { Temporal } from 'temporal-polyfill';
 import { parseEvent } from '../event/model';
 import { monthBuckets } from '../event/time';
 import type { CalendarItem } from '../event/schedulex';
+import { isRepeating, occurrences } from '../event/repeat';
 import type { GroupStore } from './group-store';
 
 export const GROUP_COLORS = ['#3b6fd8', '#d8553b', '#2e9d5b', '#9b4fd1', '#d19b1f', '#1f9bb3', '#c43f86', '#6b7a33'];
@@ -10,25 +11,33 @@ export const GROUP_COLORS = ['#3b6fd8', '#d8553b', '#2e9d5b', '#9b4fd1', '#d19b1
 /** The events of one or more groups, merged for one calendar view. */
 export class CalendarStore {
   events: Readable<CalendarItem[]>;
+  /** The instants the view shows, padded. Repeating events expand over it. */
+  range: Writable<{ from: Temporal.Instant; to: Temporal.Instant } | undefined> = writable(undefined);
 
   constructor(
     public groups: GroupStore[],
     public viewerTz: string,
   ) {
-    this.events = derived(
-      groups.map((g) => g.items),
-      (maps) => {
-        const out: CalendarItem[] = [];
-        maps.forEach((map, i) => {
-          for (const item of map.values()) {
-            if (item.deleted || item.record.kind !== 'event') continue;
-            const event = parseEvent(item.record.content);
-            if (event) out.push({ groupId: groups[i].meta.id, item, event });
+    this.events = derived([this.range, ...groups.map((g) => g.items)], ([range, ...maps]) => {
+      const out: CalendarItem[] = [];
+      maps.forEach((map, i) => {
+        const groupId = groups[i].meta.id;
+        for (const item of map.values()) {
+          if (item.deleted || item.record.kind !== 'event') continue;
+          const series = parseEvent(item.record.content);
+          if (!series) continue;
+          if (!range) {
+            // Before the first range, show single events as they are.
+            if (!isRepeating(series)) out.push({ groupId, item, event: series, occurrence: series.start, series });
+            continue;
           }
-        });
-        return out;
-      },
-    );
+          for (const o of occurrences(series, range.from, range.to)) {
+            out.push({ groupId, item, event: o.event, occurrence: o.key, series });
+          }
+        }
+      });
+      return out;
+    });
   }
 
   group(id: string): GroupStore | undefined {
@@ -40,7 +49,13 @@ export class CalendarStore {
    * fall in the UTC day before or after, so the range grows by one day on each side.
    */
   async setRange(from: Temporal.PlainDate, to: Temporal.PlainDate): Promise<void> {
-    const buckets = monthBuckets('event', from.subtract({ days: 1 }), to.add({ days: 1 }));
+    const first = from.subtract({ days: 1 });
+    const last = to.add({ days: 1 });
+    this.range.set({
+      from: first.toZonedDateTime(this.viewerTz).toInstant(),
+      to: last.add({ days: 1 }).toZonedDateTime(this.viewerTz).toInstant(),
+    });
+    const buckets = [...monthBuckets('event', first, last), 'event.repeating'];
     await Promise.all(this.groups.map((g) => g.loadMonths(buckets)));
   }
 }
