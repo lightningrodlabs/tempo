@@ -104,6 +104,31 @@
     return `${String(now.hour).padStart(2, '0')}:${String(now.minute).padStart(2, '0')}`;
   }
 
+  const scroller = createScrollControllerPlugin({ initialScroll: scrollStart() });
+
+  /**
+   * Moss can render the tool in a hidden frame. Its grid then has no height, so the first scroll
+   * does nothing. Scroll again the first time the grid gets a height.
+   */
+  let resize: ResizeObserver | undefined;
+  function watchVisible(wrapper: HTMLElement | undefined) {
+    if (!wrapper || resize) return;
+    let hidden = true;
+    resize = new ResizeObserver(() => {
+      const grid = wrapper.querySelector<HTMLElement>('.sx__view-container');
+      const visible = !!grid && grid.clientHeight > 0;
+      if (visible && hidden) {
+        try {
+          scroller.scrollTo(scrollStart());
+        } catch {
+          // The view has no time grid, for example the month view.
+        }
+      }
+      hidden = !visible;
+    });
+    resize.observe(wrapper);
+  }
+
   const calendarApp = createCalendar(
     {
       views: [createViewDay(), createViewFourDays(), createViewWeek(), createViewMonthGrid(), createViewMonthAgenda()],
@@ -116,6 +141,7 @@
           calendar.setRange(range.start.toPlainDate(), range.end.toPlainDate()).catch(report);
         },
         onRender($app: any) {
+          watchVisible($app.elements.calendarWrapper);
           const range = $app.calendarState.range.value;
           if (range) calendar.setRange(range.start.toPlainDate(), range.end.toPlainDate()).catch(report);
         },
@@ -148,7 +174,7 @@
       createResizePlugin(15),
       eventsService,
       // Open the day views with the current-time line at the top.
-      createScrollControllerPlugin({ initialScroll: scrollStart() }),
+      scroller,
       createCurrentTimePlugin(),
     ],
   );
@@ -160,6 +186,7 @@
   onDestroy(() => {
     unsubscribe();
     clearInterval(redraw);
+    resize?.disconnect();
     stops.forEach((s) => s());
   });
 
