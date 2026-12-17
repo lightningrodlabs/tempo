@@ -138,3 +138,23 @@ describe('reminders', () => {
     expect(plan(list, '2027-01-10T09:55:00Z').length).toBe(1);
   });
 });
+
+describe('replacements', () => {
+  it('an invitation already notified on A is not notified again on its replacement C', () => {
+    const a = event({});
+    const c = event({ replaces: encodeHashToBase64(a.root), answerRoots: [encodeHashToBase64(a.root)] });
+    expect(plan([c], DAY_BEFORE, [`invite.${encodeHashToBase64(a.root)}`])).toEqual([]);
+  });
+
+  it('an invitation already notified on A is not notified again on a series split from A', () => {
+    const a = event({});
+    const c = event({ splitFrom: encodeHashToBase64(a.root) });
+    expect(plan([c], DAY_BEFORE, [`invite.${encodeHashToBase64(a.root)}`])).toEqual([]);
+  });
+
+  it('a reminder already sent for A is not sent again for its replacement C', () => {
+    const a = event({}, { creator: me });
+    const c = event({ answerRoots: [encodeHashToBase64(a.root)] }, { creator: me });
+    expect(plan([c], '2027-01-04T09:50:00Z', [`remind.${encodeHashToBase64(a.root)}.2027-01-04T10:00.10`])).toEqual([]);
+  });
+});

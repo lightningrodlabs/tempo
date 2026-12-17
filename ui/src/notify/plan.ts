@@ -42,8 +42,16 @@ const startOf = (e: EventContent) => Temporal.PlainDateTime.from(e.start).toZone
 export function planNotifications({ items, me, now, sent, groupName, tz }: PlanInput): Planned[] {
   const meKey = encodeHashToBase64(me);
   const out: Planned[] = [];
-  const add = (key: string, notification: Omit<FrameNotification, 'icon_src'>) => {
-    if (!sent.has(key)) out.push({ key, notification: { icon_src: undefined, ...notification } });
+  const planned = new Set<string>();
+  /**
+   * Plans the key for the first of `roots`, the item's own root. It is skipped if the key of any
+   * of `roots` was sent or planned, so a replacement or a split does not notify again.
+   */
+  const add = (roots: string[], prefix: string, suffix: string, notification: Omit<FrameNotification, 'icon_src'>) => {
+    const keys = roots.map((r) => `${prefix}${r}${suffix}`);
+    if (keys.some((k) => sent.has(k) || planned.has(k))) return;
+    keys.forEach((k) => planned.add(k));
+    out.push({ key: keys[0], notification: { icon_src: undefined, ...notification } });
   };
   const responses = items.filter((i) => i.record.kind === 'response');
 
@@ -51,16 +59,16 @@ export function planNotifications({ items, me, now, sent, groupName, tz }: PlanI
     if (item.deleted || item.record.kind !== 'event') continue;
     const e = parseEvent(item.record.content);
     if (!e) continue;
-    const root = encodeHashToBase64(item.root);
     const mine = encodeHashToBase64(item.record.creator) === meKey;
     const invited = !mine && (!!e.everyone || item.record.people.some((p) => encodeHashToBase64(p) === meKey));
     if (!mine && !invited) continue;
 
+    // The item's own root first, then the roots of the records it replaces or was split from.
     const roots = rootsOf(item);
     if (invited && responsesOf(responses, roots, me).length === 0) {
       const next = occurrences(e, now, now.add(HORIZON))[0];
       if (next) {
-        add(`invite.${root}`, {
+        add(roots, 'invite.', '', {
           title: 'You are scheduled',
           body: `${e.title} · ${when(next.event, tz)} · ${groupName}`,
           notification_type: 'scheduled',
@@ -80,7 +88,7 @@ export function planNotifications({ items, me, now, sent, groupName, tz }: PlanI
       if (Temporal.Instant.compare(now, start) >= 0) continue;
       for (const m of [...reminders].sort((a, b) => a - b)) {
         if (Temporal.Instant.compare(start.subtract({ minutes: m }), now) > 0) continue;
-        add(`remind.${root}.${o.key}.${m}`, {
+        add(roots, 'remind.', `.${o.key}.${m}`, {
           title: `In ${m} min: ${o.event.title}`,
           body: `${when(o.event, tz)} · ${groupName}`,
           notification_type: 'reminder',

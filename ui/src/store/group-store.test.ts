@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
 import { encodeHashToBase64 } from '@holochain/client';
-import { GroupStore, currentItem } from './group-store';
+import { GroupStore, changedSince, currentItem } from './group-store';
 import { FakeTempo, makeItem } from './fake';
 import { rootsOf, statusOf } from '../event/response';
 import type { EventContent } from '../event/model';
@@ -490,6 +490,91 @@ describe('GroupStore', () => {
     };
     await g.createEvent(ev('Standup'));
     expect(get(g.items).size).toBe(1);
+  });
+});
+
+describe('final review fixes', () => {
+  it('changedSince sees a new revision or a delete, not a provisional item that a read confirms', async () => {
+    const { fake, g } = store();
+    const newer = { ...makeItem(5, 2, ev('new')), latest: new Uint8Array(39).fill(6) };
+    g.mergeSignal([newer]);
+    const opened = currentItem(get(g.items), newer);
+    expect(changedSince(opened.latest, opened)).toBe(false);
+    fake.buckets.set('event.2026-12', [newer]);
+    await g.loadMonths(['event.2026-12']);
+    expect(changedSince(opened.latest, currentItem(get(g.items), opened))).toBe(false);
+    const edited = { ...newer, latest: new Uint8Array(39).fill(7), revisions: [newer.latest] };
+    g.merge([edited]);
+    expect(changedSince(opened.latest, currentItem(get(g.items), opened))).toBe(true);
+    expect(changedSince(opened.latest, { ...newer, deleted: true })).toBe(true);
+  });
+
+  it('a replace retry deletes a stale own replacement with another rule before it creates the new one', async () => {
+    const { fake, g } = store();
+    const a = await g.createEvent(ev('Standup'));
+    const realDelete = fake.deleteRecord.bind(fake);
+    let fails = 1;
+    fake.deleteRecord = async (h) => {
+      if (fails-- > 0) throw new Error('offline');
+      return realDelete(h);
+    };
+    await expect(g.replace(a, ev('Standup'), { edit: 'Creator', people: [] })).rejects.toThrow('offline');
+    const stale = fake.createdItems[1];
+    fake.buckets.set(`successor.${b64(a.root)}`, [stale]);
+    const next = await g.replace(a, ev('Standup'), { edit: 'People', people: [] });
+    expect(fake.created.length).toBe(3);
+    expect(b64(next.root)).toBe(b64(fake.createdItems[2].root));
+    expect(fake.deleted.map(b64)).toEqual([b64(stale.latest), b64(a.latest)]);
+    expect(get(g.items).get(b64(stale.root))!.deleted).toBe(true);
+  });
+
+  it('confirm reads only the signal items that mergeSignal keeps', async () => {
+    vi.useFakeTimers();
+    try {
+      const { fake, g } = store();
+      g.watch(() => []);
+      const sender = new Uint8Array(39).fill(7);
+      const known = makeItem(7, 1, ev('known'));
+      g.merge([known]);
+      const fresh = makeItem(7, 1, ev('fresh'));
+      fresh.root = new Uint8Array(39).fill(12);
+      fresh.latest = fresh.root;
+      fake.emit({ type: 'Changed', from: sender, items: [makeItem(5, 1, ev('forged')), known, fresh] });
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(fake.itemReads).toEqual([b64(fresh.root)]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('takes at most 100 items from one signal', () => {
+    const { g } = store();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const items = Array.from({ length: 120 }, (_, i) => {
+      const it = makeItem(7, 1, ev(`e${i}`));
+      it.root = new Uint8Array(39).fill(0);
+      it.root[0] = 200;
+      it.root[1] = i;
+      it.latest = it.root;
+      return it;
+    });
+    expect(g.mergeSignal(items).length).toBe(100);
+    expect(get(g.items).size).toBe(100);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('a split whose create fails leaves the old series unchanged', async () => {
+    const { fake, g } = store();
+    const item = await g.createEvent({ ...ev('Standup'), rrule: 'FREQ=DAILY' });
+    fake.createRecord = async () => {
+      throw new Error('offline');
+    };
+    await expect(
+      g.apply(item, { update: { ...ev('Standup'), rrule: 'FREQ=DAILY;COUNT=2' }, create: { ...ev('New'), rrule: 'FREQ=DAILY' } }),
+    ).rejects.toThrow('offline');
+    expect(fake.updated.length).toBe(0);
+    expect(JSON.parse(get(g.items).get(b64(item.root))!.record.content).rrule).toBe('FREQ=DAILY');
   });
 });
 

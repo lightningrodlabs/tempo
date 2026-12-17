@@ -64,3 +64,9 @@ export function newEvent(at: { dateTime: string; tz: string } | { date: string }
   const fmt = (p: Temporal.PlainDateTime) => p.toString({ smallestUnit: 'minute' });
   return { v: 1, title: '', tags: [], start: fmt(start), end: fmt(start.add({ hours: 1 })), tz: at.tz };
 }
+
+/** A copy of `e` for a new event: without the identity fields, so `createEvent` gives it a new uid. */
+export function duplicateOf(e: EventContent): EventContent {
+  const { uid: _uid, replaces: _replaces, answerRoots: _answerRoots, splitFrom: _splitFrom, ...rest } = e;
+  return rest;
+}

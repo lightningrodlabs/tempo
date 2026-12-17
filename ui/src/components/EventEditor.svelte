@@ -20,11 +20,11 @@
   import { encodeHashToBase64 } from '@holochain/client';
   import type { CalendarStore } from '../store/calendar-store';
   import { parseEvent, serializeEvent } from '../event/model';
-  import { externalFrom, externalText, remindersFrom, remindersText, tagsFrom, toggleAllDay } from '../event/draft';
+  import { duplicateOf, externalFrom, externalText, remindersFrom, remindersText, tagsFrom, toggleAllDay } from '../event/draft';
   import PeopleField from './PeopleField.svelte';
   import Attendees from './Attendees.svelte';
   import { mayEdit } from '../tempo/client';
-  import { currentItem } from '../store/group-store';
+  import { changedSince, currentItem } from '../store/group-store';
   import { isRepeating } from '../event/repeat';
   import { planDelete, planEdit, type Scope } from '../event/scope';
   import { formFromRule, ruleForSave, type RepeatForm } from '../event/repeat-form';
@@ -63,6 +63,9 @@
   let asking: 'edit' | 'delete' | undefined;
   let saving = false;
   let error = '';
+  /** The revision the editor opened, so a save can tell if someone changed the record since. */
+  const opened = draft.mode === 'edit' ? draft.item.latest : undefined;
+  const CHANGED = 'Someone changed this event while you edited it. Close it and open it again to see the change.';
 
   $: group = calendar.group(groupId)!;
   $: items = group.items;
@@ -111,6 +114,10 @@
   }
 
   async function run(action: () => Promise<unknown>) {
+    if (opened && item && changedSince(opened, item)) {
+      error = CHANGED;
+      return;
+    }
     saving = true;
     error = '';
     try {
@@ -169,7 +176,7 @@
   }
 
   function duplicate() {
-    dispatch('duplicate', { mode: 'new', groupId, event: single({ ...withRule }), edit, people });
+    dispatch('duplicate', { mode: 'new', groupId, event: duplicateOf(single(withRule)), edit, people });
   }
 
   function onRequestClose(e: any) {
@@ -237,6 +244,7 @@
           <sl-option value={rule}>{label}</sl-option>
         {/each}
       </sl-select>
+      {#if repeating && ruleChanged}<div class="rule">A change of who can change this applies to the whole series.</div>{/if}
     {:else}
       <div class="rule">Who can change this: {ruleLabel(edit)}</div>
     {/if}

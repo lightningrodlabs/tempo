@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { externalFrom, externalText, newEvent, remindersFrom, remindersText, tagsFrom, toggleAllDay } from './draft';
+import { duplicateOf, externalFrom, externalText, newEvent, remindersFrom, remindersText, tagsFrom, toggleAllDay } from './draft';
 
 const timed = { v: 1 as const, title: 'x', tags: [], start: '2026-12-17T10:00', end: '2026-12-17T11:00', tz: 'Europe/Berlin' };
 
@@ -58,5 +58,15 @@ describe('reminders', () => {
 
   it('remindersText round-trips', () => {
     expect(remindersFrom(remindersText([5, 30]))).toEqual([5, 30]);
+  });
+});
+
+describe('duplicateOf', () => {
+  it('a duplicate has none of the identity fields, so it gets a new uid', () => {
+    const e = { ...timed, uid: 'u1', replaces: 'r1', answerRoots: ['a1'], splitFrom: 's1' };
+    const d = duplicateOf(e);
+    expect(d).toEqual(timed);
+    expect('uid' in d || 'replaces' in d || 'answerRoots' in d || 'splitFrom' in d).toBe(false);
+    expect(e.uid).toBe('u1');
   });
 });

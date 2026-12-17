@@ -14,6 +14,8 @@ import { signalTargets, type Statuses } from './presence';
 
 /** The most items in one signal. */
 export const SIGNAL_CHUNK = 20;
+/** The most items taken from one received signal. */
+export const SIGNAL_MAX_ITEMS = 100;
 
 /** The members of a group, as its profiles know them. */
 export interface Directory {
@@ -53,6 +55,15 @@ const sameContent = (json: string, e: EventContent) => canonical(JSON.parse(json
 /** The copy of `item` that the store holds now, or `item` itself if the store no longer has its root. */
 export function currentItem(items: Map<string, Item>, item: Item): Item {
   return items.get(encodeHashToBase64(item.root)) ?? item;
+}
+
+/**
+ * Whether the record changed since an editor opened it at revision `opened`: `current`, the
+ * store's copy, has another latest revision or is deleted. A provisional item that a read
+ * confirms keeps its latest revision, so that is not a change.
+ */
+export function changedSince(opened: ActionHash, current: Item): boolean {
+  return current.deleted || encodeHashToBase64(current.latest) !== encodeHashToBase64(opened);
 }
 
 export function eventBuckets(e: EventContent): string[] {
@@ -166,8 +177,16 @@ export class GroupStore {
     this.publish();
   }
 
-  /** Shows items from a peer signal until a read includes their revision, or for 60 s. */
-  mergeSignal(items: Item[], from?: AgentPubKey): void {
+  /**
+   * Shows items from a peer signal until a read includes their revision, or for 60 s. Takes at
+   * most SIGNAL_MAX_ITEMS items. Returns the items it shows.
+   */
+  mergeSignal(items: Item[], from?: AgentPubKey): Item[] {
+    if (items.length > SIGNAL_MAX_ITEMS) {
+      console.warn(`[Tempo] a signal has ${items.length} items, only the first ${SIGNAL_MAX_ITEMS} are taken`);
+      items = items.slice(0, SIGNAL_MAX_ITEMS);
+    }
+    const kept: Item[] = [];
     for (const item of items) {
       // The sender wrote what it signals, except a delete, which another editor may make.
       if (from && !item.deleted && encodeHashToBase64(item.author) !== encodeHashToBase64(from)) continue;
@@ -177,6 +196,7 @@ export class GroupStore {
       const shown = this.overlays.get(key);
       if (shown && covers(shown.item, item)) continue;
       this.overlays.set(key, { item, at: this.now() });
+      kept.push(item);
       clearTimeout(this.expiry.get(key));
       this.expiry.set(
         key,
@@ -187,6 +207,7 @@ export class GroupStore {
       );
     }
     this.publish();
+    return kept;
   }
 
   async loadMonths(buckets: string[]): Promise<void> {
@@ -289,7 +310,7 @@ export class GroupStore {
         await this.deleteEvent(item);
         return;
       }
-      if (plan.update) await this.updateEvent(item, plan.update, people);
+      // The new series is written first, so a failed create leaves the old series whole.
       if (plan.create) {
         // The new series keeps the root of the first series, so answers to it still count.
         const root = encodeHashToBase64(item.root);
@@ -299,6 +320,7 @@ export class GroupStore {
           { edit: item.record.edit, people, buckets: [successorBucket(root)] },
         );
       }
+      if (plan.update) await this.updateEvent(item, plan.update, people);
     });
   }
 
@@ -307,7 +329,8 @@ export class GroupStore {
    * record's rule never changes, so a new rule needs a new record. The new record keeps the
    * uid, counts the answers to the old one and links from the old root's successor bucket.
    * Then the old record is deleted. The writes signal together. Only the creator of `item` can
-   * replace it. A retry after a failed delete reuses the new record that the first try wrote.
+   * replace it. A retry after a failed delete reuses the new record that the first try wrote,
+   * if it has the same rule. A new record of an earlier try with another rule is deleted.
    */
   replace(item: Item, e: EventContent, opts: { edit: EditRule; people: AgentPubKey[] }): Promise<Item> {
     return this.batch(async () => {
@@ -321,7 +344,10 @@ export class GroupStore {
         splitFrom: answerRoot(item),
         answerRoots: successorAnswerRoots(item),
       };
-      let next = uid ? await this.ownReplacement(root, uid, opts.edit) : undefined;
+      const earlier = uid ? await this.ownReplacements(root, uid) : [];
+      // An earlier try with another rule left a record that this replace does not use.
+      for (const stale of earlier.filter((i) => i.record.edit !== opts.edit)) await this.deleteEvent(stale);
+      let next = earlier.find((i) => i.record.edit === opts.edit);
       if (!next) {
         next = await this.createEvent(content, { edit: opts.edit, people: opts.people, buckets: [successorBucket(root)] });
       } else if (!sameContent(next.record.content, content) || !samePeople(next.record.people, opts.people)) {
@@ -334,17 +360,17 @@ export class GroupStore {
   }
 
   /**
-   * A live record of mine that an earlier `replace` of `root` wrote, as a local read of the
-   * successor bucket finds it. It has the old record's uid and the rule `edit`. A split-off
-   * series also replaces `root`, but it has a new uid.
+   * The live records of mine that earlier tries to `replace` `root` wrote, as a local read of the
+   * successor bucket finds them. They have the old record's uid. A split-off series also
+   * replaces `root`, but it has a new uid.
    */
-  private async ownReplacement(root: string, uid: string, edit: EditRule): Promise<Item | undefined> {
-    const found = (await this.client.getBucket(successorBucket(root))).find((i) => {
-      if (i.deleted || i.record.kind !== KIND || i.record.edit !== edit || !sameKey(i.record.creator, this.client.myPubKey)) return false;
+  private async ownReplacements(root: string, uid: string): Promise<Item[]> {
+    const found = (await this.client.getBucket(successorBucket(root))).filter((i) => {
+      if (i.deleted || i.record.kind !== KIND || !sameKey(i.record.creator, this.client.myPubKey)) return false;
       const c = parseEvent(i.record.content);
       return c?.replaces === root && c.uid === uid;
     });
-    if (found) this.merge([found]);
+    this.merge(found);
     return found;
   }
 
@@ -489,8 +515,7 @@ export class GroupStore {
 
   private startSync(): void {
     const unsubscribe = this.client.onSignal((s) => {
-      this.mergeSignal(s.items, s.from);
-      this.confirm(s.items);
+      this.confirm(this.mergeSignal(s.items, s.from));
       this.request(true).catch((e) => console.warn('[Tempo] signal read failed', e));
     });
     this.lastRead = Date.now();
