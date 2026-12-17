@@ -117,7 +117,11 @@
         <p>Create a profile to get started.</p>
       </div>
       <div class="calendar-container">
-        <Calendar />
+        {#if activeTempoStore}
+          {#key activeTempoStore}
+            <Calendar calendar={activeTempoStore.calendar} />
+          {/key}
+        {/if}
       </div>
     </profile-prompt>
   </profiles-context>

@@ -114,3 +114,11 @@ export class TempoClient {
     }) as unknown as () => void;
   }
 }
+
+/** Whether `me` has the edit right on `record`. The same rule the integrity zome enforces. */
+export function mayEdit(record: TempoRecord, me: AgentPubKey): boolean {
+  if (sameBytes(record.creator, me)) return true;
+  if (record.edit === 'Anyone') return true;
+  if (record.edit === 'People') return record.people.some((p) => sameBytes(p, me));
+  return false;
+}

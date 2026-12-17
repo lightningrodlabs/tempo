@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { ScheduleXCalendar } from '@schedule-x/svelte';
   import {
     createCalendar,
@@ -8,47 +9,159 @@
     createViewMonthAgenda,
     viewWeek,
   } from '@schedule-x/calendar';
-  import { Temporal } from 'temporal-polyfill';
+  import { createDragAndDropPlugin } from '@schedule-x/drag-and-drop';
+  import { createResizePlugin } from '@schedule-x/resize';
+  import { createEventsServicePlugin } from '@schedule-x/events-service';
   import '@schedule-x/theme-default/dist/index.css';
+  import '@shoelace-style/shoelace/dist/components/button/button.js';
+  import type { CalendarStore } from './store/calendar-store';
+  import type { CalendarItem } from './event/schedulex';
+  import { fromScheduleX, idOf, toScheduleX } from './event/schedulex';
+  import { newEvent } from './event/draft';
+  import { mayEdit } from './tempo/client';
+  import EventEditor, { type EditorDraft } from './components/EventEditor.svelte';
 
-  const now = Temporal.Now.zonedDateTimeISO();
-  const eventOneStart = now.add({ hours: 1 }).round({ smallestUnit: 'minute', roundingMode: 'floor' });
-  const eventOneEnd = eventOneStart.add({ hours: 1 });
-  const eventTwoStart = now.add({ days: 1 }).round({ smallestUnit: 'minute', roundingMode: 'floor' });
-  const eventTwoEnd = eventTwoStart.add({ hours: 1 });
+  export let calendar: CalendarStore;
 
-  const calendarApp = createCalendar({
-    views: [
-      createViewDay(),
-      createViewWeek(),
-      createViewMonthGrid(),
-      createViewMonthAgenda(),
-    ],
-    defaultView: viewWeek.name,
-    events: [
+  const tz = calendar.viewerTz;
+  const eventsService = createEventsServicePlugin();
+  let byId = new Map<string, CalendarItem>();
+  let draft: EditorDraft | undefined;
+
+  // colorName becomes a CSS variable name, so it uses letters only.
+  const calendars = Object.fromEntries(
+    calendar.groups.map((g, i) => [
+      g.meta.id,
       {
-        id: '1',
-        title: 'Welcome to Tempo',
-        start: eventOneStart,
-        end: eventOneEnd,
+        colorName: `group${String.fromCharCode(97 + (i % 26))}`,
+        label: g.meta.name,
+        lightColors: { main: g.meta.color, container: `${g.meta.color}33`, onContainer: '#1a1a1a' },
+        darkColors: { main: g.meta.color, container: `${g.meta.color}66`, onContainer: '#ffffff' },
       },
-      {
-        id: '2',
-        title: 'Sample meeting',
-        start: eventTwoStart,
-        end: eventTwoEnd,
+    ]),
+  );
+
+  function report(e: unknown) {
+    console.error('[Tempo]', e);
+  }
+
+  function show(items: CalendarItem[]) {
+    byId = new Map(items.map((ci) => [idOf(ci.groupId, ci.item.root), ci]));
+    eventsService.set(
+      items.map((ci) => {
+        const sx = toScheduleX(ci, tz) as any;
+        const group = calendar.group(ci.groupId)!;
+        if (!mayEdit(ci.item.record, group.client.myPubKey)) {
+          sx._options = { disableDND: true, disableResize: true };
+        }
+        return sx;
+      }),
+    );
+  }
+
+  const calendarApp = createCalendar(
+    {
+      views: [createViewDay(), createViewWeek(), createViewMonthGrid(), createViewMonthAgenda()],
+      defaultView: viewWeek.name,
+      timezone: tz as any,
+      calendars,
+      events: [],
+      callbacks: {
+        onRangeUpdate(range) {
+          calendar.setRange(range.start.toPlainDate(), range.end.toPlainDate()).catch(report);
+        },
+        onRender($app: any) {
+          const range = $app.calendarState.range.value;
+          if (range) calendar.setRange(range.start.toPlainDate(), range.end.toPlainDate()).catch(report);
+        },
+        onEventUpdate(updated) {
+          const ci = byId.get(String(updated.id));
+          if (!ci) return;
+          const moved = fromScheduleX(ci.event, { start: updated.start, end: updated.end });
+          calendar.group(ci.groupId)!.updateEvent(ci.item, moved).catch((e) => {
+            report(e);
+            show([...byId.values()]); // put the event back where it was
+          });
+        },
+        onEventClick(clicked) {
+          const ci = byId.get(String(clicked.id));
+          if (ci) draft = { mode: 'edit', groupId: ci.groupId, item: ci.item, event: ci.event };
+        },
+        onDoubleClickDateTime(dt) {
+          const at = dt.round({ smallestUnit: 'minute', roundingIncrement: 15, roundingMode: 'floor' });
+          draft = { mode: 'new', event: newEvent({ dateTime: at.toPlainDateTime().toString(), tz }) };
+        },
+        onDoubleClickDate(date) {
+          draft = { mode: 'new', event: newEvent({ date: date.toString() }) };
+        },
       },
-    ],
+    },
+    [createDragAndDropPlugin(15), createResizePlugin(15), eventsService],
+  );
+
+  const unsubscribe = calendar.events.subscribe(show);
+  const stops = calendar.groups.map((g) => g.start());
+  onDestroy(() => {
+    unsubscribe();
+    stops.forEach((s) => s());
   });
+
+  function onDuplicate(e: CustomEvent<EditorDraft>) {
+    draft = e.detail;
+  }
+
+  function newEventNow() {
+    const now = Temporal.Now.zonedDateTimeISO(tz).round({ smallestUnit: 'hour', roundingMode: 'ceil' });
+    draft = { mode: 'new', event: newEvent({ dateTime: now.toPlainDateTime().toString(), tz }) };
+  }
 </script>
+
+<div class="toolbar">
+  <sl-button size="small" variant="primary" on:click={newEventNow}>New event</sl-button>
+  {#if calendar.groups.length > 1}
+    <div class="legend">
+      {#each calendar.groups as g}
+        <span class="chip"><span class="dot" style="background:{g.meta.color}"></span>{g.meta.name}</span>
+      {/each}
+    </div>
+  {/if}
+</div>
 
 <div class="sx-wrapper">
   <ScheduleXCalendar {calendarApp} />
 </div>
 
+{#if draft}
+  {#key draft}
+    <EventEditor {calendar} {draft} on:close={() => (draft = undefined)} on:duplicate={onDuplicate} />
+  {/key}
+{/if}
+
 <style>
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding-bottom: 8px;
+  }
+  .legend {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+  }
+  .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+  }
   .sx-wrapper {
-    height: 100%;
+    height: calc(100% - 40px);
     width: 100%;
   }
 </style>

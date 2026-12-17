@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SignalType, type AppClient } from '@holochain/client';
-import { TempoClient } from './client';
+import { mayEdit, TempoClient } from './client';
 
 function fakeClient() {
   const calls: any[] = [];
@@ -36,5 +36,20 @@ describe('TempoClient', () => {
     f.emit({ type: SignalType.App, value: { zome_name: 'tempo', payload: { type: 'Changed', items: [] } } });
     f.emit({ type: SignalType.App, value: { zome_name: 'tempo', payload: 'junk' } });
     expect(got.length).toBe(1);
+  });
+});
+
+describe('mayEdit', () => {
+  const k = (n: number) => new Uint8Array(39).fill(n);
+  const rec = (edit: 'Creator' | 'People' | 'Anyone', people: Uint8Array[]) =>
+    ({ kind: 'event', creator: k(1), edit, people, content: '{}' }) as any;
+  it.each([
+    ['Creator', [], 1, true],
+    ['Creator', [k(2)], 2, false],
+    ['People', [k(2)], 2, true],
+    ['People', [k(2)], 3, false],
+    ['Anyone', [], 3, true],
+  ] as const)('%s with people %j for agent %i is %s', (edit, people, me, ok) => {
+    expect(mayEdit(rec(edit, people as any), k(me))).toBe(ok);
   });
 });
