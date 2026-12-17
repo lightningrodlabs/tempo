@@ -41,12 +41,17 @@ Tauri script. The Tauri shell's Rust toolchain does not link the zomes.
 | Tauri | `npm run start:tauri` | 2 windows, local bootstrap and relay server |
 | Android | `npm run start:android` | Run `npm run tauri android init` once first |
 
+## Data model
+
+The DNA has one entry type, `TempoRecord`: a kind, a creator, an edit rule, a list of people and a JSON content text. Validation checks the shape and the edit rule only. The UI defines what each kind means. See `docs/superpowers/specs/2026-12-16-tempo-calendar-design.md`.
+
 ## Build
 
 ```sh
 npm run build:happ      # zomes + tempo.happ
 npm run package         # web-happ (zipped UI + happ)
-npm run test            # tryorama smoke test
+npm run test            # tryorama tests
+npm test -w ui          # UI unit tests
 npm run build:tauri     # desktop installer
 npm run build:android   # Android APK/AAB
 ```
