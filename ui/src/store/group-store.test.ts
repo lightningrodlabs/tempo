@@ -320,19 +320,58 @@ describe('GroupStore sync', () => {
     );
   });
 
-  it('a hidden page gets no timed reads', async () => {
+  it('a hidden page reads every 120 s, and at once when it shows again', async () => {
     vi.useFakeTimers();
     const doc = new EventTarget();
     vi.stubGlobal('document', doc);
     const { fake, g } = store();
     g.visible = () => false;
     const stop = g.watch(() => ['event.2026-12']);
+    const reads = () => fake.bucketReads.filter((b) => b === 'event.2026-12').length;
     await vi.advanceTimersByTimeAsync(90_000);
-    expect(fake.bucketReads).toEqual([]);
+    expect(reads()).toBe(0);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(reads()).toBe(1);
     g.visible = () => true;
     doc.dispatchEvent(new Event('visibilitychange'));
     await vi.advanceTimersByTimeAsync(0);
-    expect(fake.bucketReads.filter((b) => b === 'event.2026-12')).toHaveLength(1);
+    expect(reads()).toBe(2);
+    stop();
+  });
+
+  it('a signal received while hidden starts a read', async () => {
+    vi.useFakeTimers();
+    const { fake, g } = store();
+    g.visible = () => false;
+    const stop = g.watch(() => ['event.2026-12']);
+    fake.emit({ type: 'Changed', items: [makeItem(6, 1, ev('one'))] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fake.bucketReads).toContain('event.2026-12');
+    stop();
+  });
+
+  it('stopping during an in-flight confirm read leaves no timer', async () => {
+    vi.useFakeTimers();
+    const { fake, g } = store();
+    const stop = g.watch(() => []);
+    let release!: () => void;
+    fake.getItem = async () => {
+      await new Promise<void>((r) => (release = r));
+      return null;
+    };
+    fake.emit({ type: 'Changed', items: [makeItem(6, 1, ev('one'))] });
+    await vi.advanceTimersByTimeAsync(2_000);
+    stop();
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('many refreshes during a read all resolve and none are left pending', async () => {
+    const { g } = store();
+    const stop = g.watch(() => ['event.2026-12']);
+    await Promise.all([g.refresh(), g.refresh(), g.refresh(), g.refresh()]);
+    expect(g['pending']).toHaveLength(0);
     stop();
   });
 

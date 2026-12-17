@@ -37,10 +37,13 @@ const OVERLAY_MS = 60_000;
 const CONFIRM_MS = [2_000, 10_000, 30_000, 55_000];
 /** How often a visible page reads every watched bucket. */
 const REFRESH_MS = 30_000;
+/** How often a hidden page reads them. */
+const HIDDEN_REFRESH_MS = 120_000;
 
-/** The callers of `refresh` that wait for the run that reads for them. */
-interface Waiters {
-  list: { resolve: () => void; reject: (e: unknown) => void }[];
+/** A caller of `refresh`, waiting for the run that reads for it. */
+interface Waiter {
+  resolve: () => void;
+  reject: (e: unknown) => void;
 }
 
 /** The events of one group's Tempo cell. */
@@ -70,9 +73,13 @@ export class GroupStore {
   /** What each watcher reads. */
   private interests = new Set<() => string[]>();
   private stopSync: (() => void) | undefined;
-  private reader: ReturnType<typeof coalesce<Waiters>> | undefined;
+  private reader: ReturnType<typeof coalesce<boolean>> | undefined;
   /** Callers of `refresh` whose run has not started. */
-  private queued = new Set<Waiters>();
+  private pending: Waiter[] = [];
+  /** Counts stops of the sync, so work that began before a stop can tell. */
+  private epoch = 0;
+  /** When the last read began. */
+  private lastRead = 0;
   /** Timers that read signaled records until a read confirms them. */
   private confirmTimers = new Set<ReturnType<typeof setTimeout>>();
 
@@ -268,6 +275,7 @@ export class GroupStore {
     const timers = this.confirmTimers;
     for (const item of items) {
       const attempt = (i: number) => {
+        const epoch = this.epoch;
         const t = setTimeout(async () => {
           timers.delete(t);
           if (this.isConfirmed(item)) return;
@@ -278,6 +286,7 @@ export class GroupStore {
           } catch (e) {
             console.warn('[Tempo] could not read a signaled record', e);
           }
+          if (epoch !== this.epoch) return;
           if (!this.isConfirmed(item) && i + 1 < CONFIRM_MS.length) attempt(i + 1);
         }, CONFIRM_MS[i] - (CONFIRM_MS[i - 1] ?? 0));
         timers.add(t);
@@ -294,28 +303,29 @@ export class GroupStore {
     return [...all];
   }
 
-  private async readAll(w: Waiters): Promise<void> {
-    this.queued.delete(w);
+  private async readAll(): Promise<void> {
+    const waiters = this.pending;
+    this.pending = [];
+    this.lastRead = Date.now();
     try {
       const since = this.seq;
       const results = await Promise.all(this.buckets().map((b) => this.client.getBucket(b)));
       this.merge(results.flat(), since);
-      w.list.forEach((x) => x.resolve());
+      waiters.forEach((x) => x.resolve());
     } catch (e) {
-      w.list.forEach((x) => x.reject(e));
+      waiters.forEach((x) => x.reject(e));
     }
   }
 
   private request(spaced: boolean): Promise<void> {
-    this.reader ??= coalesce<Waiters>(
-      (w) => this.readAll(w),
-      (a, b) => ({ list: [...a.list, ...b.list] }),
+    this.reader ??= coalesce<boolean>(
+      () => this.readAll(),
+      () => true,
       SIGNAL_GAP_MS,
     );
     return new Promise<void>((resolve, reject) => {
-      const w: Waiters = { list: [{ resolve, reject }] };
-      this.queued.add(w);
-      this.reader!.request(w, spaced);
+      this.pending.push({ resolve, reject });
+      this.reader!.request(true, spaced);
     });
   }
 
@@ -344,10 +354,11 @@ export class GroupStore {
     const unsubscribe = this.client.onSignal((s) => {
       this.mergeSignal(s.items);
       this.confirm(s.items);
-      if (this.visible()) this.request(true).catch((e) => console.warn('[Tempo] signal read failed', e));
+      this.request(true).catch((e) => console.warn('[Tempo] signal read failed', e));
     });
+    this.lastRead = Date.now();
     const timer = setInterval(() => {
-      if (this.visible()) this.refresh().catch((e) => console.warn('[Tempo] read failed', e));
+      if (this.visible() || Date.now() - this.lastRead >= HIDDEN_REFRESH_MS) this.refresh().catch((e) => console.warn('[Tempo] read failed', e));
     }, REFRESH_MS);
     const onVisible = () => {
       if (this.visible()) this.refresh().catch((e) => console.warn('[Tempo] read failed', e));
@@ -370,7 +381,8 @@ export class GroupStore {
     this.reader?.stop();
     this.reader = undefined;
     // Callers still waiting for a run that will not start are released.
-    this.queued.forEach((w) => w.list.forEach((x) => x.resolve()));
-    this.queued.clear();
+    this.pending.forEach((x) => x.resolve());
+    this.pending = [];
+    this.epoch++;
   }
 }
