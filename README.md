@@ -49,6 +49,8 @@ Validation cannot stop a person who was removed from `people` from writing again
 
 Events can repeat with an iCalendar RRULE. The UI expands them in their own time zone, so a 10:00 meeting stays at 10:00 across daylight saving changes. A change to one occurrence asks whether it applies to this event, this and following events, or all events. Invited people answer yes, maybe or no. Moss notifications ("You are scheduled" and reminders) come only from the view of one group, because Moss refuses them in the cross-group view. The logic is in `ui/src/event/` and `ui/src/notify/`.
 
+Every read call (`get_item`, `get_bucket`, `get_related`) takes `{ input, local }`. If `local` is left out or true, the zome reads only the local store. Do not make network reads the default. In an unsharded DHT, gossip brings data as fast as a network read, and a network read waits when no peer answers. A UI asks for `local: false` only where it needs it, for example after Holochain shards the DHT. After each write, the writer sends the new record to the other members in a signal. The receiver shows it at once, then reads it locally until gossip confirms it.
+
 ## Build
 
 ```sh

@@ -24,7 +24,23 @@ describe('TempoClient', () => {
     const f = fakeClient();
     const c = new TempoClient(f.client, { role_name: 'tempo' });
     await c.getBucket('event.2026-12');
-    expect(f.calls[0]).toMatchObject({ role_name: 'tempo', zome_name: 'tempo', fn_name: 'get_bucket', payload: 'event.2026-12' });
+    expect(f.calls[0]).toMatchObject({ role_name: 'tempo', zome_name: 'tempo', fn_name: 'get_bucket' });
+  });
+
+  it('reads locally by default, and from the network only when asked', async () => {
+    const f = fakeClient();
+    const c = new TempoClient(f.client, { role_name: 'tempo' });
+    const root = new Uint8Array(39).fill(3);
+    await c.getBucket('event.2026-12');
+    await c.getItem(root);
+    await c.getRelated(root, 'response');
+    await c.getBucket('event.2026-12', false);
+    expect(f.calls.map((x: any) => x.payload)).toEqual([
+      { input: 'event.2026-12', local: true },
+      { input: root, local: true },
+      { input: { base: root, kind: 'response' }, local: true },
+      { input: 'event.2026-12', local: false },
+    ]);
   });
 
   it('passes only tempo signals of type Changed', () => {

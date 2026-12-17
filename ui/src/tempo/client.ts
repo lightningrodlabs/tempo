@@ -88,16 +88,20 @@ export class TempoClient {
     return this.call('delete_record', revision);
   }
 
-  getItem(root: ActionHash): Promise<Item | null> {
-    return this.call('get_item', root);
+  // Reads are local by default: gossip brings the data as fast as a network read in an
+  // unsharded DHT, and a network read waits when no peer answers. Pass `local = false` only
+  // when a read must ask other peers, for example once Holochain shards the DHT.
+
+  getItem(root: ActionHash, local = true): Promise<Item | null> {
+    return this.call('get_item', { input: root, local });
   }
 
-  getBucket(bucket: string): Promise<Item[]> {
-    return this.call('get_bucket', bucket);
+  getBucket(bucket: string, local = true): Promise<Item[]> {
+    return this.call('get_bucket', { input: bucket, local });
   }
 
-  getRelated(base: ActionHash, kind: string): Promise<Item[]> {
-    return this.call('get_related', { base, kind });
+  getRelated(base: ActionHash, kind: string, local = true): Promise<Item[]> {
+    return this.call('get_related', { input: { base, kind }, local });
   }
 
   notify(peers: AgentPubKey[], signal: TempoSignal): Promise<void> {

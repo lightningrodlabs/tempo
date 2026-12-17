@@ -14,7 +14,7 @@ test('alice creates, bob reads it from the bucket', async () => {
     assert.equal(b64(created.record.creator), b64(alice.agentPubKey));
     await dhtSync([alice, bob], tempoCell(alice).cell_id[0]);
 
-    const items = await call<Item[]>(bob, 'get_bucket', 'event.2026-12');
+    const items = await call<Item[]>(bob, 'get_bucket', { input: 'event.2026-12' });
     assert.equal(items.length, 1);
     assert.equal(titleOf(items[0]), 'Standup');
     assert.equal(items[0].deleted, false);
@@ -69,7 +69,7 @@ test('creator wins a fork, otherwise the newest update wins', async () => {
         add_buckets: [],
       });
     const latestTitle = async (player: typeof alice, item: Item) =>
-      titleOf((await call<Item | null>(player, 'get_item', item.root))!);
+      titleOf((await call<Item | null>(player, 'get_item', { input: item.root }))!);
 
     // Alice (creator) edits after Bob: Alice wins.
     const e1 = await call<Item>(alice, 'create_record', sampleEvent({ edit: 'People', people: [bob.agentPubKey] }));
@@ -120,7 +120,7 @@ test('a removed person loses to the removal', async () => {
     await call(bob, 'delete_record', e.root);
     await dhtSync([alice, bob, carol], dna);
 
-    const got = (await call<Item | null>(alice, 'get_item', e.root))!;
+    const got = (await call<Item | null>(alice, 'get_item', { input: e.root }))!;
     assert.equal(titleOf(got), 'C');
     assert.equal(got.deleted, false);
   });
@@ -136,7 +136,7 @@ test('an update chain resolves to its last revision', async () => {
     const u2 = await call<Item>(alice, 'update_record', {
       root: e.root, previous: u1.latest, people: [], content: titled('two'), add_buckets: [],
     });
-    const got = (await call<Item | null>(alice, 'get_item', e.root))!;
+    const got = (await call<Item | null>(alice, 'get_item', { input: e.root }))!;
     assert.equal(titleOf(got), 'two');
     assert.equal(b64(got.latest), b64(u2.latest));
     assert.equal(b64(got.author), b64(alice.agentPubKey));
@@ -157,7 +157,7 @@ test('delete follows the edit rule', async () => {
     await expect(call(bob, 'delete_record', closed.latest)).rejects.toThrow();
     await dhtSync([alice, bob], dna);
 
-    const items = await call<Item[]>(alice, 'get_bucket', 'event.2026-12');
+    const items = await call<Item[]>(alice, 'get_bucket', { input: 'event.2026-12' });
     const byRoot = new Map(items.map((i) => [b64(i.root), i]));
     assert.equal(byRoot.get(b64(open.root))!.deleted, true);
     assert.equal(byRoot.get(b64(closed.root))!.deleted, false);
@@ -176,14 +176,14 @@ test('related records and added buckets', async () => {
       buckets: [],
       related_to: [e.root],
     });
-    assert.equal((await call<Item[]>(alice, 'get_related', { base: e.root, kind: 'response' })).length, 1);
-    assert.equal((await call<Item[]>(alice, 'get_related', { base: e.root, kind: 'other' })).length, 0);
+    assert.equal((await call<Item[]>(alice, 'get_related', { input: { base: e.root, kind: 'response' } })).length, 1);
+    assert.equal((await call<Item[]>(alice, 'get_related', { input: { base: e.root, kind: 'other' } })).length, 0);
 
     await call<Item>(alice, 'update_record', {
       root: e.root, previous: e.latest, people: [], content: titled('moved'), add_buckets: ['event.2027-01'],
     });
-    const dec = await call<Item[]>(alice, 'get_bucket', 'event.2026-12');
-    const jan = await call<Item[]>(alice, 'get_bucket', 'event.2027-01');
+    const dec = await call<Item[]>(alice, 'get_bucket', { input: 'event.2026-12' });
+    const jan = await call<Item[]>(alice, 'get_bucket', { input: 'event.2027-01' });
     assert.equal(dec.length, 1);
     assert.equal(jan.length, 1);
     assert.equal(titleOf(jan[0]), 'moved');

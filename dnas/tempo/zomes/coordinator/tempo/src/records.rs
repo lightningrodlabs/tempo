@@ -61,7 +61,7 @@ pub fn create_record(input: CreateInput) -> ExternResult<Item> {
 
 #[hdk_extern]
 pub fn update_record(input: UpdateInput) -> ExternResult<Item> {
-    let previous = get(input.previous.clone(), GetOptions::default())?.ok_or(wasm_error!(
+    let previous = get(input.previous.clone(), GetOptions::local())?.ok_or(wasm_error!(
         WasmErrorInner::Guest("The previous revision was not found".into())
     ))?;
     let prev: TempoRecord = previous

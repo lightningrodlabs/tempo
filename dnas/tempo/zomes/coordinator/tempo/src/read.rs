@@ -18,7 +18,35 @@ pub struct Item {
     pub deleted: bool,
 }
 
-#[derive(Serialize, Deserialize, Debug)]
+/// The input of a read call, with the strategy. `local` is left out or true for a local
+/// read, which is the default. A network read waits for other peers, so the UI asks for one
+/// only when it needs it, for example once Holochain shards the DHT.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct ZomeFnInput<T> {
+    pub input: T,
+    #[serde(default)]
+    pub local: Option<bool>,
+}
+
+impl<T> ZomeFnInput<T> {
+    pub fn get_strategy(&self) -> GetStrategy {
+        if self.local.unwrap_or(true) {
+            GetStrategy::Local
+        } else {
+            GetStrategy::Network
+        }
+    }
+
+    pub fn get_options(&self) -> GetOptions {
+        if self.local.unwrap_or(true) {
+            GetOptions::local()
+        } else {
+            GetOptions::network()
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct RelatedInput {
     pub base: ActionHash,
     pub kind: String,
@@ -121,7 +149,7 @@ pub fn resolve(root: ActionHash, options: GetOptions) -> ExternResult<Option<Ite
     }))
 }
 
-fn items_from_links(links: Vec<Link>) -> ExternResult<Vec<Item>> {
+fn items_from_links(links: Vec<Link>, options: GetOptions) -> ExternResult<Vec<Item>> {
     let mut seen = HashSet::new();
     let mut items = Vec::new();
     for link in links {
@@ -131,7 +159,7 @@ fn items_from_links(links: Vec<Link>) -> ExternResult<Vec<Item>> {
         if !seen.insert(root.clone()) {
             continue;
         }
-        if let Some(item) = resolve(root, GetOptions::default())? {
+        if let Some(item) = resolve(root, options.clone())? {
             items.push(item);
         }
     }
@@ -139,30 +167,32 @@ fn items_from_links(links: Vec<Link>) -> ExternResult<Vec<Item>> {
 }
 
 #[hdk_extern]
-pub fn get_item(root: ActionHash) -> ExternResult<Option<Item>> {
-    resolve(root, GetOptions::default())
+pub fn get_item(input: ZomeFnInput<ActionHash>) -> ExternResult<Option<Item>> {
+    resolve(input.input.clone(), input.get_options())
 }
 
 #[hdk_extern]
-pub fn get_bucket(bucket: String) -> ExternResult<Vec<Item>> {
+pub fn get_bucket(input: ZomeFnInput<String>) -> ExternResult<Vec<Item>> {
     let links = get_links(
-        LinkQuery::try_new(bucket_base(&bucket)?, LinkTypes::Bucket)?,
-        GetStrategy::default(),
+        LinkQuery::try_new(bucket_base(&input.input)?, LinkTypes::Bucket)?,
+        input.get_strategy(),
     )?;
-    items_from_links(links)
+    items_from_links(links, input.get_options())
 }
 
 #[hdk_extern]
-pub fn get_related(input: RelatedInput) -> ExternResult<Vec<Item>> {
+pub fn get_related(input: ZomeFnInput<RelatedInput>) -> ExternResult<Vec<Item>> {
+    let (strategy, options) = (input.get_strategy(), input.get_options());
+    let input = input.input;
     let links = get_links(
         LinkQuery::try_new(input.base, LinkTypes::Related)?
             .tag_prefix(LinkTag::new(input.kind.as_bytes())),
-        GetStrategy::default(),
+        strategy,
     )?;
     // The tag prefix also matches longer kinds, so compare the whole tag.
     let exact = links
         .into_iter()
         .filter(|l| l.tag.0 == input.kind.as_bytes())
         .collect();
-    items_from_links(exact)
+    items_from_links(exact, options)
 }
