@@ -27,6 +27,7 @@
     }
   })();
 
+  const creator = item.record.creator;
   let invitees: AgentPubKey[] = item.record.people;
   let names = new Map<string, string>();
   let onlyThis = false;
@@ -44,7 +45,7 @@
       await Promise.all(roots.map((r) => group.loadResponses(decodeHashFromBase64(r))));
       if (everyone) invitees = await group.directory.members();
       const pairs = await Promise.all(
-        invitees.map(async (a) => [encodeHashToBase64(a), (await group.directory.nickname(a)) ?? 'Unknown'] as const),
+        [creator, ...invitees].map(async (a) => [encodeHashToBase64(a), (await group.directory.nickname(a)) ?? 'Unknown'] as const),
       );
       names = new Map(pairs);
     } catch (e) {
@@ -63,40 +64,45 @@
     busy = false;
   }
 
+  /** The participants other than the organizer. */
+  $: others = invitees.filter((a) => encodeHashToBase64(a) !== encodeHashToBase64(creator));
+
   const statusText = (agent: AgentPubKey) => {
     const s = statusOf(responses, roots, agent, occurrence);
     return s ? LABELS[s] : 'no answer';
   };
 </script>
 
-{#if invitees.length || everyone}
-  <div class="attendees">
-    <div class="title">{everyone ? 'Everyone in the group' : 'Invited'}</div>
-    <ul>
-      {#each invitees as agent (encodeHashToBase64(agent))}
-        <li>
-          <span>{names.get(encodeHashToBase64(agent)) ?? '…'}</span>
-          <span class="status">{statusText(agent)}</span>
-        </li>
-      {/each}
-    </ul>
-    {#if invited}
-      <div class="answer">
-        <span>Going?</span>
-        <sl-button-group>
-          {#each CHOICES as s}
-            <sl-button size="small" variant={mine === s ? 'primary' : 'default'} disabled={busy}
-              on:click={() => answer(s)}>{LABELS[s]}</sl-button>
-          {/each}
-        </sl-button-group>
-        {#if occurrence}
-          <sl-checkbox size="small" checked={onlyThis} on:sl-change={() => (onlyThis = !onlyThis)}>Only this occurrence</sl-checkbox>
-        {/if}
-      </div>
-      {#if error}<div class="error">{error}</div>{/if}
-    {/if}
-  </div>
-{/if}
+<div class="attendees">
+  <div class="title">Participants{everyone ? ' (everyone in the group)' : ''}</div>
+  {#if invited}
+    <div class="answer">
+      <span>Your answer:</span>
+      <sl-button-group>
+        {#each CHOICES as s}
+          <sl-button size="small" variant={mine === s ? 'primary' : 'default'} disabled={busy}
+            on:click={() => answer(s)}>{LABELS[s]}</sl-button>
+        {/each}
+      </sl-button-group>
+      {#if occurrence}
+        <sl-checkbox size="small" checked={onlyThis} on:sl-change={() => (onlyThis = !onlyThis)}>Only this occurrence</sl-checkbox>
+      {/if}
+    </div>
+    {#if error}<div class="error">{error}</div>{/if}
+  {/if}
+  <ul>
+    <li>
+      <span>{names.get(encodeHashToBase64(creator)) ?? '…'}{encodeHashToBase64(creator) === meKey ? ' (you)' : ''}</span>
+      <span class="status">Organizer</span>
+    </li>
+    {#each others as agent (encodeHashToBase64(agent))}
+      <li>
+        <span>{names.get(encodeHashToBase64(agent)) ?? '…'}{encodeHashToBase64(agent) === meKey ? ' (you)' : ''}</span>
+        <span class="status">{statusText(agent)}</span>
+      </li>
+    {/each}
+  </ul>
+</div>
 
 <style>
   .attendees {

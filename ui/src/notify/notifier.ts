@@ -7,7 +7,7 @@ import { monthBuckets } from '../event/time';
 import { planNotifications } from './plan';
 import type { SentLog } from './sent';
 
-const REFRESH_MS = 5 * 60_000;
+const REFRESH_MS = 60_000;
 const TICK_MS = 30_000;
 const KEEP_MS = 30 * 24 * 60 * 60_000;
 
@@ -62,7 +62,7 @@ export class Notifier {
     }
   }
 
-  /** Refreshes every 5 minutes and ticks every 30 seconds. Returns the stop function. */
+  /** Refreshes every minute and ticks every 30 seconds. Returns the stop function. */
   start(): () => void {
     const refresh = () => {
       this.sent.prune(this.now().epochMilliseconds - KEEP_MS);

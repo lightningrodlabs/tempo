@@ -46,10 +46,10 @@
   let edit: EditRule = draft.mode === 'edit' ? draft.item.record.edit : draft.edit ?? 'Anyone';
   const RULES: [EditRule, string][] = [
     ['Creator', 'Only me'],
-    ['People', 'Me and invited people'],
+    ['People', 'Me and participants'],
     ['Anyone', 'Anyone in the group'],
   ];
-  const ruleLabel = (r: EditRule) => (r === 'Creator' ? 'Only the creator' : r === 'People' ? 'The creator and invited people' : 'Anyone in the group');
+  const ruleLabel = (r: EditRule) => (r === 'Creator' ? 'Only the organizer' : r === 'People' ? 'The organizer and participants' : 'Anyone in the group');
   let groupId =
     draft.groupId ??
     (calendar.group(localStorage.getItem(LAST_GROUP) ?? '') ? localStorage.getItem(LAST_GROUP)! : calendar.groups[0].meta.id);
@@ -199,8 +199,12 @@
       </sl-select>
     {/if}
 
+    {#if draft.mode === 'edit'}
+      <Attendees {group} item={draft.item} occurrence={repeating ? draft.occurrence : undefined} />
+    {/if}
     {#key groupId}
-      <PeopleField {group} bind:people bind:everyone bind:external={externalInput} disabled={readOnly} />
+      <PeopleField {group} bind:people bind:everyone bind:external={externalInput} disabled={readOnly}
+        showMembers={!readOnly} label={draft.mode === 'edit' ? 'Change participants' : 'Participants'} />
     {/key}
 
     {#if draft.mode === 'new'}
@@ -222,10 +226,6 @@
       on:sl-input={on((v) => (event.description = v || undefined))}></sl-textarea>
     <sl-input label="Tags (comma separated)" value={tagsText} disabled={readOnly}
       on:sl-input={on((v) => (tagsText = v))}></sl-input>
-
-    {#if draft.mode === 'edit'}
-      <Attendees {group} item={draft.item} occurrence={repeating ? draft.occurrence : undefined} />
-    {/if}
 
     {#if error}<div class="error">{error}</div>{/if}
   </div>

@@ -43,7 +43,8 @@ describe('invitations', () => {
       body: 'Review · Mon 4 Jan 11:00 · Devs',
       notification_type: 'scheduled',
       urgency: 'high',
-      timestamp: 1_700_000_000_000,
+      // The time it is seen, so Moss treats it as fresh and shows an OS notification.
+      timestamp: Temporal.Instant.from(DAY_BEFORE).epochMilliseconds,
     });
     expect(plan([e], DAY_BEFORE, [first[0].key])).toEqual([]);
   });

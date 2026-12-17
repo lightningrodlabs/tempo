@@ -65,7 +65,7 @@ export function planNotifications({ items, me, now, sent, groupName, tz }: PlanI
           body: `${e.title} · ${when(next.event, tz)} · ${groupName}`,
           notification_type: 'scheduled',
           urgency: 'high',
-          timestamp: Math.floor(item.timestamp / 1000),
+          timestamp: now.epochMilliseconds,
         });
       }
     }
