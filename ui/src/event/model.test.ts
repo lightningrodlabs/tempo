@@ -85,6 +85,12 @@ describe('identity fields', () => {
     expect(JSON.parse(json).replaces).toBeUndefined();
   });
 
+  it('answerRoots survives as a list of strings, and anything else is dropped', () => {
+    expect(parseEvent(serializeEvent({ ...timed, answerRoots: ['a', 'b'] }))?.answerRoots).toEqual(['a', 'b']);
+    expect(parseEvent(JSON.stringify({ ...timed, answerRoots: ['a', 3] }))!.answerRoots).toBeUndefined();
+    expect(parseEvent(JSON.stringify({ ...timed, answerRoots: 'a' }))!.answerRoots).toBeUndefined();
+  });
+
   it('a number in uid or replaces is dropped', () => {
     const e = parseEvent(JSON.stringify({ ...timed, uid: 5, replaces: 7 }));
     expect(e).toBeDefined();

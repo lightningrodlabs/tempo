@@ -34,6 +34,8 @@ export interface EventContent {
   uid?: string;
   /** The root (base64) of the record this one replaces. Its successor bucket links to this record. */
   replaces?: string;
+  /** Roots (base64) of earlier records whose answers count for this one, nearest first, at most 50. */
+  answerRoots?: string[];
   [key: string]: unknown;
 }
 
@@ -67,6 +69,7 @@ function dropBadFields(e: Record<string, unknown>): void {
     splitFrom: (x) => typeof x === 'string',
     uid: (x) => typeof x === 'string',
     replaces: (x) => typeof x === 'string',
+    answerRoots: isStrings,
   };
   for (const [field, check] of Object.entries(ok)) {
     if (field in e && !check(e[field])) delete e[field];
@@ -94,7 +97,7 @@ export function parseEvent(json: string): EventContent | undefined {
 const KNOWN = new Set([
   'v', 'title', 'description', 'location', 'tags', 'allDay', 'start', 'end', 'tz',
   'rrule', 'exdates', 'overrides', 'external', 'reminders', 'everyone', 'splitFrom',
-  'uid', 'replaces',
+  'uid', 'replaces', 'answerRoots',
 ]);
 
 /**

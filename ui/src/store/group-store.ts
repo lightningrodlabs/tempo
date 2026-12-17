@@ -5,7 +5,7 @@ import { parseEvent, serializeEvent, type EventContent } from '../event/model';
 import { bucketsFor } from '../event/time';
 import { isRepeating } from '../event/repeat';
 import type { Plan } from '../event/scope';
-import { answerRoot, responsesOf, type Status } from '../event/response';
+import { answerRoot, responsesOf, successorAnswerRoots, type Status } from '../event/response';
 import { followForward, successorBucket } from '../event/forward';
 import type { ActionHash } from '@holochain/client';
 import { covers } from './revision';
@@ -237,10 +237,10 @@ export class GroupStore {
     return item;
   }
 
-  /** Updates the event. The uid and `replaces` of the record stay when `e` leaves them out. */
+  /** Updates the event. The uid, `replaces` and `answerRoots` of the record stay when `e` leaves them out. */
   async updateEvent(item: Item, e: EventContent, people: AgentPubKey[] = item.record.people): Promise<Item> {
     const old = parseEvent(item.record.content);
-    const identity = { uid: e.uid ?? old?.uid, replaces: e.replaces ?? old?.replaces };
+    const identity = { uid: e.uid ?? old?.uid, replaces: e.replaces ?? old?.replaces, answerRoots: e.answerRoots ?? old?.answerRoots };
     const have = new Set([...(old ? eventBuckets(old) : []), ...(old?.everyone ? [] : invited(item.record.people))]);
     const want = [...eventBuckets(e), ...(e.everyone ? [] : invited(people))];
     const updated = await this.client.updateRecord({
@@ -280,7 +280,7 @@ export class GroupStore {
         const root = encodeHashToBase64(item.root);
         const splitFrom = plan.create.splitFrom ?? answerRoot(item);
         await this.createEvent(
-          { ...plan.create, splitFrom, uid: crypto.randomUUID(), replaces: root },
+          { ...plan.create, splitFrom, uid: crypto.randomUUID(), replaces: root, answerRoots: successorAnswerRoots(item) },
           { edit: item.record.edit, people, buckets: [successorBucket(root)] },
         );
       }
@@ -291,19 +291,29 @@ export class GroupStore {
    * Replaces `item` with a new record that has `e`, the edit rule and the people of `opts`. A
    * record's rule never changes, so a new rule needs a new record. The new record keeps the
    * uid, counts the answers to the old one and links from the old root's successor bucket.
-   * Then the old record is deleted. The writes signal together.
+   * Then the old record is deleted. The writes signal together. Only the creator of `item` can
+   * replace it. A retry after a failed delete reuses the new record that the first try wrote.
    */
   replace(item: Item, e: EventContent, opts: { edit: EditRule; people: AgentPubKey[] }): Promise<Item> {
     return this.batch(async () => {
+      if (!sameKey(item.record.creator, this.client.myPubKey)) throw new Error('Only the organizer can change who can change this event');
       const root = encodeHashToBase64(item.root);
-      const uid = parseEvent(item.record.content)?.uid ?? e.uid;
-      const next = await this.createEvent(
-        { ...e, uid, replaces: root, splitFrom: answerRoot(item) },
+      const next = (await this.ownSuccessor(root)) ?? (await this.createEvent(
+        { ...e, uid: parseEvent(item.record.content)?.uid ?? e.uid, replaces: root, splitFrom: answerRoot(item), answerRoots: successorAnswerRoots(item) },
         { edit: opts.edit, people: opts.people, buckets: [successorBucket(root)] },
-      );
+      ));
       await this.deleteEvent(item);
       return next;
     });
+  }
+
+  /** A live record of mine that replaces `root`, as a local read of its successor bucket finds it. */
+  private async ownSuccessor(root: string): Promise<Item | undefined> {
+    const found = (await this.client.getBucket(successorBucket(root))).find(
+      (i) => !i.deleted && i.record.kind === KIND && sameKey(i.record.creator, this.client.myPubKey) && parseEvent(i.record.content)?.replaces === root,
+    );
+    if (found) this.merge([found]);
+    return found;
   }
 
   /**

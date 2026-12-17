@@ -56,20 +56,37 @@ export function statusOf(responses: Iterable<Item>, eventRoot: string | string[]
   return forOccurrence ?? newest(mine.filter((r) => r.content.occurrence === undefined));
 }
 
-/** The roots whose answers count for the event `item`: its own, and the series it was split from. */
+/** The most answer roots that a record carries. */
+export const MAX_ANSWER_ROOTS = 50;
+
+/**
+ * The roots whose answers count for the event `item`: its own, the earlier records it carries in
+ * `answerRoots`, and the series it was split from. Without repeats.
+ */
 export function rootsOf(item: Item): string[] {
   const roots = [encodeHashToBase64(item.root)];
   try {
-    const from = JSON.parse(item.record.content).splitFrom;
-    if (typeof from === 'string') roots.push(from);
+    const content = JSON.parse(item.record.content);
+    if (Array.isArray(content.answerRoots)) roots.push(...content.answerRoots.filter((r: unknown) => typeof r === 'string'));
+    if (typeof content.splitFrom === 'string') roots.push(content.splitFrom);
   } catch {
     // Content that does not parse has no other root.
   }
-  return roots;
+  return [...new Set(roots)];
 }
 
-/** The root that answers to `item` are keyed to: the series it was split from, else its own root. */
+/** The `answerRoots` of a record that succeeds `old`: the old root first, then the roots it carried. */
+export function successorAnswerRoots(old: Item): string[] {
+  return rootsOf(old).slice(0, MAX_ANSWER_ROOTS);
+}
+
+/** The root that `splitFrom` names for a successor of `item`: the series it was split from, else its own root. */
 export function answerRoot(item: Item): string {
-  const roots = rootsOf(item);
-  return roots[roots.length - 1];
+  try {
+    const from = JSON.parse(item.record.content).splitFrom;
+    if (typeof from === 'string') return from;
+  } catch {
+    // Content that does not parse has no other root.
+  }
+  return encodeHashToBase64(item.root);
 }

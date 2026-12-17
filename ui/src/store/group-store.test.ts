@@ -3,6 +3,7 @@ import { get } from 'svelte/store';
 import { encodeHashToBase64 } from '@holochain/client';
 import { GroupStore, currentItem } from './group-store';
 import { FakeTempo, makeItem } from './fake';
+import { rootsOf, statusOf } from '../event/response';
 import type { EventContent } from '../event/model';
 
 const meta = { id: 'g1', name: 'Devs', color: '#123456' };
@@ -270,10 +271,52 @@ describe('GroupStore', () => {
     expect(get(g.items).get(oldRoot)?.deleted).toBe(true);
     expect(fake.notified.length).toBe(1);
     expect(fake.notified[0].signal.items.length).toBe(2);
-    // A second replace keeps the answer root of the first record.
+    expect(content.answerRoots).toEqual([oldRoot]);
+    // A second replace counts the answers to both earlier records, nearest first.
     await g.replace(next, { ...ev('Standup'), rrule: 'FREQ=DAILY' }, { edit: 'People', people: [peer] });
     const again = JSON.parse(fake.created[2].content);
-    expect(again).toMatchObject({ uid, replaces: b64(next.root), splitFrom: oldRoot });
+    expect(again).toMatchObject({ uid, replaces: b64(next.root), splitFrom: oldRoot, answerRoots: [b64(next.root), oldRoot] });
+  });
+
+  it('an answer to an intermediate record shows on its replacement', async () => {
+    const { g, fake } = store();
+    const a = await g.createEvent(ev('Standup'));
+    const b = await g.replace(a, ev('Standup'), { edit: 'Creator', people: [] });
+    await g.respond(b, 'accepted');
+    const c = await g.replace(b, ev('Standup'), { edit: 'People', people: [] });
+    expect(statusOf(get(g.items).values(), rootsOf(c), fake.myPubKey)).toBe('accepted');
+  });
+
+  it('a split series carries the answer roots of the series it came from', async () => {
+    const { fake, g } = store();
+    const a = await g.createEvent({ ...ev('Standup'), rrule: 'FREQ=DAILY' });
+    const b = await g.replace(a, { ...ev('Standup'), rrule: 'FREQ=DAILY' }, { edit: 'Creator', people: [] });
+    await g.apply(b, { update: { ...ev('Standup'), rrule: 'FREQ=DAILY;COUNT=2' }, create: { ...ev('New'), rrule: 'FREQ=DAILY' } });
+    expect(JSON.parse(fake.created[2].content).answerRoots).toEqual([b64(b.root), b64(a.root)]);
+  });
+
+  it('replace after a failed delete reuses the new record and only retries the delete', async () => {
+    const { fake, g } = store();
+    const a = await g.createEvent(ev('Standup'));
+    const realDelete = fake.deleteRecord.bind(fake);
+    let fails = 1;
+    fake.deleteRecord = async (h) => {
+      if (fails-- > 0) throw new Error('offline');
+      return realDelete(h);
+    };
+    await expect(g.replace(a, ev('Standup'), { edit: 'Creator', people: [] })).rejects.toThrow('offline');
+    expect(fake.created.length).toBe(2);
+    // The new record is in the successor bucket, as a local read would find it.
+    fake.buckets.set(`successor.${b64(a.root)}`, [fake.createdItems[1]]);
+    const again = await g.replace(a, ev('Standup'), { edit: 'Creator', people: [] });
+    expect(fake.created.length).toBe(2);
+    expect(b64(again.root)).toBe(b64(fake.createdItems[1].root));
+    expect(fake.deleted).toEqual([a.latest]);
+  });
+
+  it('replace refuses a record that someone else created', async () => {
+    const { g } = store();
+    await expect(g.replace(makeItem(5, 1, ev('theirs')), ev('mine'), { edit: 'Creator', people: [] })).rejects.toThrow();
   });
 
   it('current follows the successor buckets with local reads', async () => {

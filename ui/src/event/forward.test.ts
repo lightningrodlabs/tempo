@@ -55,8 +55,28 @@ describe('followForward', () => {
       [root(2)]: [makeItem(3, 2, series('2026-12-10T10:00'))],
       [root(3)]: [makeItem(2, 3, series('2026-12-10T10:00'))],
     };
-    const r = await followForward(root(2), lookup(links));
-    expect([root(2), root(3)]).toContain(r);
+    expect(await followForward(root(2), lookup(links))).toBe(root(3));
+  });
+
+  it('a following split that moves the time later on the same day takes the edited occurrence', async () => {
+    const links = { [root(2)]: [makeItem(3, 2, { ...series('2026-12-10T10:00'), start: '2026-12-10T14:00', end: '2026-12-10T15:00' })] };
+    expect(await followForward(root(2), lookup(links), '2026-12-10T10:00')).toBe(root(3));
+    expect(await followForward(root(2), lookup(links), '2026-12-09T10:00')).toBe(root(2));
+  });
+
+  it('after a split into A and B and a rule change of A, an occurrence in B goes to B', async () => {
+    // A (root 2) split into B (root 3), then A' (root 4) replaced A, which was deleted.
+    const b = makeItem(3, 2, series('2026-12-10T10:00'));
+    const aPrime = makeItem(4, 3, series('2026-12-01T10:00'));
+    const links = { [root(2)]: [b, aPrime] };
+    const deleted = async (r: string) => r === root(2);
+    expect(await followForward(root(2), lookup(links), '2026-12-15T10:00', deleted)).toBe(root(3));
+    expect(await followForward(root(2), lookup(links), '2026-12-05T10:00', deleted)).toBe(root(4));
+  });
+
+  it('among qualifying successors with the same start, the newest wins', async () => {
+    const links = { [root(2)]: [makeItem(3, 2, series('2026-12-10T10:00')), makeItem(4, 5, series('2026-12-10T10:00'))] };
+    expect(await followForward(root(2), lookup(links), '2026-12-15T10:00')).toBe(root(4));
   });
 
   it('stops after 50 steps', async () => {
