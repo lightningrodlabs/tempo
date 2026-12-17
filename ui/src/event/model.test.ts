@@ -51,6 +51,14 @@ describe('parseEvent repeat fields', () => {
 });
 
 describe('serializeEvent', () => {
+  it('drops a known field that the new content cleared', () => {
+    const prev = JSON.stringify({ ...timed, location: 'Room 1', rrule: 'FREQ=DAILY', futureField: 1 });
+    const next = JSON.parse(serializeEvent({ ...timed }, prev));
+    expect(next).not.toHaveProperty('location');
+    expect(next).not.toHaveProperty('rrule');
+    expect(next.futureField).toBe(1);
+  });
+
   it('keeps fields it does not know from the previous content', () => {
     const prev = JSON.stringify({ ...timed, futureField: 42 });
     const next = JSON.parse(serializeEvent({ ...timed, title: 'Retro' }, prev));

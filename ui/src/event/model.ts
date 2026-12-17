@@ -81,13 +81,24 @@ export function parseEvent(json: string): EventContent | undefined {
   return validRange(event) ? event : undefined;
 }
 
-/** The JSON of `next`, keeping the fields of `previousJson` that `next` does not set. */
+/** The fields this version of Tempo knows. A field outside this list belongs to a newer client. */
+const KNOWN = new Set([
+  'v', 'title', 'description', 'location', 'tags', 'allDay', 'start', 'end', 'tz',
+  'rrule', 'exdates', 'overrides', 'external', 'reminders', 'everyone',
+]);
+
+/**
+ * The JSON of `next`, keeping the fields of `previousJson` that this client does not know.
+ * A known field that `next` leaves out is cleared.
+ */
 export function serializeEvent(next: EventContent, previousJson?: string): string {
   let previous: Record<string, unknown> = {};
   if (previousJson) {
     try {
       const p = JSON.parse(previousJson);
-      if (p && typeof p === 'object') previous = p;
+      if (p && typeof p === 'object') {
+        previous = Object.fromEntries(Object.entries(p).filter(([k]) => !KNOWN.has(k)));
+      }
     } catch {
       // A previous content that is not JSON has nothing to keep.
     }

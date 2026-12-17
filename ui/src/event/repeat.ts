@@ -31,8 +31,11 @@ function makeRule(e: EventContent): RRuleTemporal {
   } as any);
 }
 
-/** The occurrence at `key`: the series' fields with the occurrence's start and end, then the override. */
-function occurrenceAt(e: EventContent, key: string): Occurrence {
+/**
+ * The occurrence at `key`: the series' fields with the occurrence's start and end, then the
+ * override. A `null` in the override clears that field.
+ */
+export function occurrenceAt(e: EventContent, key: string): Occurrence {
   const { rrule, exdates, overrides, ...base } = e;
   let start: string;
   let end: string;
@@ -46,7 +49,9 @@ function occurrenceAt(e: EventContent, key: string): Occurrence {
     end = minute(Temporal.PlainDateTime.from(key).add(length));
   }
   const override = overrides?.[key] ?? {};
-  return { key, event: { ...base, start, end, ...override } as EventContent };
+  const event: Record<string, unknown> = { ...base, start, end, ...override };
+  for (const [k, v] of Object.entries(event)) if (v === null) delete event[k];
+  return { key, event: event as EventContent };
 }
 
 /** Whether `event` overlaps [from, to). All-day dates count as UTC days, padded by one day each side. */
