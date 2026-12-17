@@ -12,6 +12,7 @@
   import { GroupStore } from './store/group-store';
   import { TempoClient } from './tempo/client';
   import { groupsFromRenderInfo } from './moss';
+  import type { Statuses } from './store/presence';
   import { appletServices } from './we';
   import { ROLE_NAME } from './types';
   import Calendar from './Calendar.svelte';
@@ -33,7 +34,13 @@
   let errorMessage: string = '';
   /** Stops the notifier. Moss notifications work only in the frame of one group. */
   let stopNotifier: (() => void) | undefined;
-  onDestroy(() => stopNotifier?.());
+  /** The last peer status Moss reported. */
+  let peerStatus: Statuses | undefined;
+  let stopPresence: (() => void) | undefined;
+  onDestroy(() => {
+    stopNotifier?.();
+    stopPresence?.();
+  });
 
   /** In Moss: the calendar of this group, or of all groups in the cross-group view. */
   let mossCalendar: CalendarStore | undefined = undefined;
@@ -55,6 +62,9 @@
           throw new Error(`Unsupported Weave view: ${info.view.type}`);
         }
         // Moss gives each Tool instance its own cell; Tempo uses only the provisioned one.
+        if (info.type === 'applet-view') {
+          stopPresence = weaveClient.onPeerStatusUpdate((s) => (peerStatus = s as Statuses));
+        }
         const groups = await groupsFromRenderInfo(weaveClient);
         const viewerTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
         mossCalendar = new CalendarStore(
@@ -63,7 +73,7 @@
               new GroupStore(
                 g.meta,
                 new TempoClient(g.client, { role_name: ROLE_NAME }),
-                directoryOf(g.profiles),
+                directoryOf(g.profiles, () => peerStatus),
               ),
           ),
           viewerTz,

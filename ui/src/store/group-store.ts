@@ -9,11 +9,17 @@ import { responsesOf, rootsOf, type Status } from '../event/response';
 import type { ActionHash } from '@holochain/client';
 import { covers } from './revision';
 import { coalesce, SIGNAL_GAP_MS } from './sync';
+import { signalTargets, type Statuses } from './presence';
+
+/** The most items in one signal. */
+export const SIGNAL_CHUNK = 20;
 
 /** The members of a group, as its profiles know them. */
 export interface Directory {
   members(): Promise<AgentPubKey[]>;
   nickname(agent: AgentPubKey): Promise<string | undefined>;
+  /** The last presence Moss reported, or undefined where Moss gives none. */
+  online?(): Statuses | undefined;
 }
 
 export interface GroupMeta {
@@ -89,10 +95,16 @@ export class GroupStore {
     public directory: Directory,
   ) {}
 
-  /** The other members, who get a signal after each write. */
+  /** The other members who are online, or all of them while no status is known. They get the signals. */
   private async peers(): Promise<AgentPubKey[]> {
-    return (await this.directory.members()).filter((a) => !sameKey(a, this.client.myPubKey));
+    const others = (await this.directory.members()).filter((a) => !sameKey(a, this.client.myPubKey));
+    return signalTargets(others, encodeHashToBase64, this.directory.online?.());
   }
+
+  /** Items of own writes that wait for the end of the outermost `batch`. */
+  private queued: Item[] = [];
+  /** How many `batch` calls are open. */
+  private depth = 0;
 
   private publish(): void {
     const map = new Map(this.resolved);
@@ -162,11 +174,43 @@ export class GroupStore {
     this.merge(results.flat(), since);
   }
 
+  /** Signals `item` to the peers, or queues it while a `batch` is open. */
   private async tell(item: Item): Promise<void> {
+    this.queued.push(item);
+    if (this.depth === 0) await this.flush();
+  }
+
+  /** Sends the queued items to the online peers, in signals of at most SIGNAL_CHUNK items. */
+  private async flush(): Promise<void> {
+    const items = this.queued;
+    this.queued = [];
+    if (items.length === 0) return;
     try {
-      await this.client.notify(await this.peers(), { type: 'Changed', items: [item] });
+      const peers = await this.peers();
+      for (let i = 0; i < items.length; i += SIGNAL_CHUNK) {
+        try {
+          await this.client.notify(peers, { type: 'Changed', items: items.slice(i, i + SIGNAL_CHUNK) });
+        } catch (e) {
+          console.warn('[Tempo] notify failed', e);
+        }
+      }
     } catch (e) {
       console.warn('[Tempo] notify failed', e);
+    }
+  }
+
+  /**
+   * Runs `fn`, whose writes queue their signals. At the end the peers are resolved once and the
+   * items go out in chunks. A nested call joins the outer one. If `fn` throws, the writes that
+   * succeeded still signal, then the error is thrown again.
+   */
+  async batch<T>(fn: () => Promise<T>): Promise<T> {
+    this.depth++;
+    try {
+      return await fn();
+    } finally {
+      this.depth--;
+      if (this.depth === 0) await this.flush();
     }
   }
 
@@ -214,17 +258,19 @@ export class GroupStore {
    * Writes a plan for a repeating event. A new series keeps the edit rule of `item`. Both the
    * series and a new series get `people`, which defaults to the people of `item`.
    */
-  async apply(item: Item, plan: Plan, people: AgentPubKey[] = item.record.people): Promise<void> {
-    if (plan.remove) {
-      await this.deleteEvent(item);
-      return;
-    }
-    if (plan.update) await this.updateEvent(item, plan.update, people);
-    if (plan.create) {
-      // The new series keeps the root of the first series, so answers to it still count.
-      const splitFrom = plan.create.splitFrom ?? rootsOf(item)[1] ?? encodeHashToBase64(item.root);
-      await this.createEvent({ ...plan.create, splitFrom }, { edit: item.record.edit, people });
-    }
+  apply(item: Item, plan: Plan, people: AgentPubKey[] = item.record.people): Promise<void> {
+    return this.batch(async () => {
+      if (plan.remove) {
+        await this.deleteEvent(item);
+        return;
+      }
+      if (plan.update) await this.updateEvent(item, plan.update, people);
+      if (plan.create) {
+        // The new series keeps the root of the first series, so answers to it still count.
+        const splitFrom = plan.create.splitFrom ?? rootsOf(item)[1] ?? encodeHashToBase64(item.root);
+        await this.createEvent({ ...plan.create, splitFrom }, { edit: item.record.edit, people });
+      }
+    });
   }
 
   /** Loads the responses to the event `root`. */

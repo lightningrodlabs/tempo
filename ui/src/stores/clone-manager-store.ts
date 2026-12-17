@@ -17,6 +17,7 @@ import { asyncDerived, type Loadable } from '@square/svelte-store';
 import { hashEqual } from '../utils';
 import { ROLE_NAME } from '../types';
 import { TempoClient } from '../tempo/client';
+import type { Statuses } from '../store/presence';
 import { GroupStore, type Directory } from '../store/group-store';
 import { CalendarStore, GROUP_COLORS } from '../store/calendar-store';
 
@@ -43,8 +44,9 @@ export class TempoStore {
 
 /** The agents of a cell that have a profile, without me. */
 /** The members of a group: the agents with a profile, and their nicknames. */
-export function directoryOf(profilesClient: ProfilesClient): Directory {
+export function directoryOf(profilesClient: ProfilesClient, online?: () => Statuses | undefined): Directory {
   return {
+    online,
     members: () => profilesClient.getAgentsWithProfile(),
     nickname: async (agent) => (await profilesClient.getAgentProfile(agent))?.entry.nickname,
   };

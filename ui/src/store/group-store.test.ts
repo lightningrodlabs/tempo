@@ -122,6 +122,62 @@ describe('GroupStore', () => {
     expect(JSON.parse(fake.created[1].content).title).toBe('New');
   });
 
+  it('apply sends one signal with both items', async () => {
+    const { fake, g } = store();
+    const item = await g.createEvent({ ...ev('Standup'), rrule: 'FREQ=DAILY' });
+    fake.notified.length = 0;
+    await g.apply(item, { update: { ...ev('Standup'), rrule: 'FREQ=DAILY;COUNT=2' }, create: { ...ev('New'), rrule: 'FREQ=DAILY' } });
+    expect(fake.notified.length).toBe(1);
+    expect(fake.notified[0].signal.items.length).toBe(2);
+  });
+
+  it('a batch whose signal fails keeps its writes and does not throw', async () => {
+    const { fake, g } = store();
+    fake.notify = async () => {
+      throw new Error('down');
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await expect(g.batch(async () => { await g.createEvent(ev('a')); await g.createEvent(ev('b')); })).resolves.toBeUndefined();
+    expect(titles(g).sort()).toEqual(['a', 'b']);
+    warn.mockRestore();
+  });
+
+  it('a batch that throws still signals the writes that succeeded', async () => {
+    const { fake, g } = store();
+    await expect(g.batch(async () => { await g.createEvent(ev('a')); throw new Error('boom'); })).rejects.toThrow('boom');
+    expect(fake.notified.length).toBe(1);
+    expect(fake.notified[0].signal.items.length).toBe(1);
+  });
+
+  it('a nested batch joins the outer one', async () => {
+    const { fake, g } = store();
+    await g.batch(async () => {
+      await g.batch(async () => { await g.createEvent(ev('a')); });
+      expect(fake.notified.length).toBe(0);
+      await g.createEvent(ev('b'));
+    });
+    expect(fake.notified.length).toBe(1);
+    expect(fake.notified[0].signal.items.length).toBe(2);
+  });
+
+  it('a batch of more than 20 items goes out in chunks of 20', async () => {
+    const { fake, g } = store();
+    await g.batch(async () => { for (let i = 0; i < 45; i++) await g.createEvent(ev(`e${i}`)); });
+    expect(fake.notified.map((n) => n.signal.items.length)).toEqual([20, 20, 5]);
+  });
+
+  it('with known statuses, signals go only to online peers', async () => {
+    const fake = new FakeTempo();
+    const statuses = { [b64(peer)]: { status: 'offline' }, [b64(carol)]: { status: 'online' } };
+    const g = new GroupStore(meta, fake.asClient(), {
+      members: async () => [peer, carol, fake.myPubKey],
+      nickname: async () => undefined,
+      online: () => statuses,
+    });
+    await g.createEvent(ev('a'));
+    expect(fake.notified[0].peers).toEqual([carol]);
+  });
+
   it('apply passes new people to the update and the new series', async () => {
     const { fake, g } = store();
     const item = await g.createEvent({ ...ev('Standup'), rrule: 'FREQ=DAILY' }, { people: [peer] });
