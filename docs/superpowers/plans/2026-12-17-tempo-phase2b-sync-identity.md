@@ -118,7 +118,7 @@ Run: `cd ui && npx vitest run src/store`
 - Produces: `Notifier.start()` registers the notifier buckets with `group.watch`. It ticks on each change of `group.confirmed`, and every `TICK_MS = 30_000` for reminders. It no longer calls `client.onSignal` or runs its own refresh timer. `Notifier.refresh()` stays for tests and reads its buckets through the store.
 
 - [ ] **Step 1: Write the failing tests**
-- "an invitation that arrives only by signal is not sent before a read confirms it": emit the signal, tick, nothing sent. Put the item in `fake.items`, advance past the 2 s confirm read. One notification.
+- "an invitation that arrives only by signal is not sent before a read includes it": emit the signal, tick, nothing sent. Put the item in `fake.items`, advance past the 2 s read. One notification.
 - Replace the two signal tests from phase 2 with this one. Keep "does nothing before the first refresh" and the first-run tests.
 
 - [ ] **Step 2: Run and watch it fail.** Run: `cd ui && npx vitest run src/notify`
@@ -127,7 +127,7 @@ Run: `cd ui && npx vitest run src/store`
 
 - [ ] **Step 4: Run all UI tests and svelte-check.** Expected: pass.
 
-- [ ] **Step 5: Commit** `Run the notifier from the group store and only on confirmed records`
+- [ ] **Step 5: Commit** `Run the notifier from the group store and only on records from reads`
 
 ### Task 4: Name the sender of a signal
 
@@ -183,7 +183,7 @@ Run: `cd ui && npx vitest run src/store`
 - [ ] **Step 2: Run it and watch it fail.**
 - [ ] **Step 3: Implement.** `update_record` keeps its local read.
 - [ ] **Step 4: Run all UI tests and svelte-check.** Expected: pass.
-- [ ] **Step 5: Commit** `Show records from signals read-only until a read confirms them`
+- [ ] **Step 5: Commit** `Show records from signals read-only until a read includes them`
 
 ### Task 7: Event identity that links can follow
 
