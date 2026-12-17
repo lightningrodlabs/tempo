@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, setContext } from 'svelte';
+  import { onDestroy, onMount, setContext } from 'svelte';
   import { get } from 'svelte/store';
   import { AppWebsocket, isTauriHolochain, type AppClient } from '@holochain/client';
   import { WeaveClient, isWeaveContext, initializeHotReload } from '@theweave/api';
@@ -19,6 +19,8 @@
   import CloneManagerActiveButton from './components/CloneManagerActiveButton.svelte';
   import { CloneManagerStore, TempoStore, directoryOf } from './stores/clone-manager-store';
   import { clearDefaultProfile } from './defaultProfile';
+  import { Notifier } from './notify/notifier';
+  import { SentLog } from './notify/sent';
   import { clientContext, cloneManagerStoreContext, storeContext } from './contexts';
 
   let client: AppClient | undefined = undefined;
@@ -29,6 +31,10 @@
   let mode: 'connecting' | 'tauri' | 'weave' | 'browser' | 'error' = 'connecting';
   let appPhase: 'loading' | 'onboarding' | 'ready' = 'loading';
   let errorMessage: string = '';
+  /** Stops the notifier. Moss notifications work only in the frame of one group. */
+  let stopNotifier: (() => void) | undefined;
+  onDestroy(() => stopNotifier?.());
+
   /** In Moss: the calendar of this group, or of all groups in the cross-group view. */
   let mossCalendar: CalendarStore | undefined = undefined;
 
@@ -63,6 +69,13 @@
           viewerTz,
         );
         if (info.type === 'applet-view') {
+          const weave = weaveClient;
+          const notifier = new Notifier(
+            mossCalendar.groups[0],
+            (n) => weave.notifyFrame(n),
+            new SentLog(localStorage, groups[0].meta.id),
+          );
+          stopNotifier = notifier.start();
           profilesStore = new ProfilesStore(groups[0].profiles, {
             avatarMode: 'avatar-optional',
             minNicknameLength: 3,
