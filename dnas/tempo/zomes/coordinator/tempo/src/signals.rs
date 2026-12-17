@@ -7,7 +7,12 @@ use crate::read::Item;
 #[derive(Serialize, Deserialize, SerializedBytes, Debug, Clone)]
 #[serde(tag = "type")]
 pub enum TempoSignal {
-    Changed { items: Vec<Item> },
+    Changed {
+        items: Vec<Item>,
+        /// The sender, set by the receiver from the call provenance.
+        #[serde(default)]
+        from: Option<AgentPubKey>,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -28,5 +33,9 @@ pub fn recv_remote_signal(signal: ExternIO) -> ExternResult<()> {
     let payload: TempoSignal = signal
         .decode()
         .map_err(|err| wasm_error!(WasmErrorInner::Guest(err.into())))?;
-    emit_signal(payload)
+    let TempoSignal::Changed { items, .. } = payload;
+    emit_signal(TempoSignal::Changed {
+        items,
+        from: Some(call_info()?.provenance),
+    })
 }

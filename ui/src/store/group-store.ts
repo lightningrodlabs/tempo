@@ -134,8 +134,10 @@ export class GroupStore {
   }
 
   /** Shows items from a peer signal until a read includes their revision, or for 60 s. */
-  mergeSignal(items: Item[]): void {
+  mergeSignal(items: Item[], from?: AgentPubKey): void {
     for (const item of items) {
+      // The sender wrote what it signals, except a delete, which another editor may make.
+      if (from && !item.deleted && encodeHashToBase64(item.author) !== encodeHashToBase64(from)) continue;
       const key = encodeHashToBase64(item.root);
       const have = this.resolved.get(key);
       if (have && covers(have, item)) continue;
@@ -347,7 +349,7 @@ export class GroupStore {
 
   private startSync(): void {
     const unsubscribe = this.client.onSignal((s) => {
-      this.mergeSignal(s.items);
+      this.mergeSignal(s.items, s.from);
       this.confirm(s.items);
       this.request(true).catch((e) => console.warn('[Tempo] signal read failed', e));
     });

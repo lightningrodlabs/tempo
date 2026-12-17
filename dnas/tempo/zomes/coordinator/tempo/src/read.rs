@@ -17,6 +17,7 @@ pub struct Item {
     pub record: TempoRecord,
     pub deleted: bool,
     /// Every revision hash of the update tree that the read found.
+    #[serde(default)]
     pub revisions: Vec<ActionHash>,
 }
 

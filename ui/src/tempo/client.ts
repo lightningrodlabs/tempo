@@ -32,7 +32,7 @@ export interface Item {
   provisional?: boolean;
 }
 
-export type TempoSignal = { type: 'Changed'; items: Item[] };
+export type TempoSignal = { type: 'Changed'; items: Item[]; from?: AgentPubKey };
 
 export type CellRef = { role_name: string } | { cell_id: CellId };
 

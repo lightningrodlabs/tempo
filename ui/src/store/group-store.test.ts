@@ -50,6 +50,20 @@ describe('GroupStore', () => {
     expect(titles(g)).toEqual(['old']);
   });
 
+  it('a signal item written by someone other than the sender is dropped', () => {
+    const { g } = store();
+    const sender = new Uint8Array(39).fill(7);
+    g.mergeSignal([makeItem(5, 1, ev('forged')), makeItem(7, 1, ev('honest'))], sender);
+    expect(titles(g)).toEqual(['honest']);
+  });
+
+  it('keeps a deleted signal item even if the sender did not write it', () => {
+    const { g } = store();
+    const sender = new Uint8Array(39).fill(7);
+    g.mergeSignal([makeItem(5, 1, ev('gone'), true)], sender);
+    expect(get(g.items).size).toBe(1);
+  });
+
   it('drops a signal item that no read confirms within 60 s', async () => {
     const { fake, g } = store();
     let now = 1000;

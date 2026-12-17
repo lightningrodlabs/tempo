@@ -18,5 +18,6 @@ test('a notified peer receives the changed items', async () => {
     const hit = await untilSignal(got, (s: any) => s?.type === 'Changed');
     expect(hit.items.length).toBe(1);
     expect(encodeHashToBase64(hit.items[0].root)).toEqual(encodeHashToBase64(item.root));
+    expect(encodeHashToBase64(hit.from)).toEqual(encodeHashToBase64(alice.agentPubKey));
   });
 });
