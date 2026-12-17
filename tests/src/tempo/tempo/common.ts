@@ -1,11 +1,84 @@
-import { CallableCell } from '@holochain-open-dev/tryorama';
+import { PlayerApp } from '@holochain-open-dev/tryorama';
+import { ActionHash, AgentPubKey, AppBundleSource, SignalType } from '@holochain/client';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
-// Placeholder helpers — fill in as the tempo zome grows.
-// Pattern: a `sample<EntryType>(cell, partial = {})` factory plus a
-// `create<EntryType>(cell, sample?)` zome-call wrapper, mirroring
-// emergence/tests/src/emergence/emergence/common.ts.
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+export const HAPP_PATH = path.resolve(__dirname, '../../../../workdir/tempo.happ');
+export const appBundleSource: AppBundleSource = { type: 'path', value: HAPP_PATH };
+export const appSource = { appBundleSource };
+export const ROLE_NAME = 'tempo';
 export const ZOME_NAME = 'tempo';
 
-export async function pingTempo(_cell: CallableCell): Promise<void> {
-  // No zome functions defined yet. Reserved for the first real call.
+export type EditRule = 'Creator' | 'People' | 'Anyone';
+
+export interface TempoRecord {
+  kind: string;
+  creator: AgentPubKey;
+  edit: EditRule;
+  people: AgentPubKey[];
+  content: string;
+}
+
+export interface Item {
+  root: ActionHash;
+  latest: ActionHash;
+  author: AgentPubKey;
+  timestamp: number;
+  record: TempoRecord;
+  deleted: boolean;
+}
+
+export function tempoCell(player: PlayerApp) {
+  const cell = player.cells.find((c) => c.name === ROLE_NAME);
+  if (!cell) throw new Error(`No cell with role name ${ROLE_NAME}`);
+  return cell;
+}
+
+export const call = <T>(player: PlayerApp, fn_name: string, payload: unknown): Promise<T> =>
+  tempoCell(player).callZome({ zome_name: ZOME_NAME, fn_name, payload }) as Promise<T>;
+
+export function sampleEvent(overrides: Record<string, unknown> = {}) {
+  return {
+    kind: 'event',
+    edit: 'Anyone' as EditRule,
+    people: [] as AgentPubKey[],
+    content: JSON.stringify({
+      v: 1,
+      title: 'Standup',
+      start: '2026-12-17T10:00',
+      end: '2026-12-17T10:30',
+      tz: 'Europe/Berlin',
+    }),
+    buckets: ['event.2026-12'],
+    related_to: [] as ActionHash[],
+    ...overrides,
+  };
+}
+
+export const titled = (title: string) => JSON.stringify({ v: 1, title });
+export const titleOf = (item: Item) => JSON.parse(item.record.content).title;
+
+/** Collect app-signal payloads for a player. */
+export function collectSignals(player: PlayerApp): unknown[] {
+  const signals: unknown[] = [];
+  player.appWs.on('signal', (signal) => {
+    if (signal.type === SignalType.App) signals.push(signal.value.payload);
+  });
+  return signals;
+}
+
+export async function untilSignal(
+  signals: unknown[],
+  predicate: (s: any) => boolean,
+  timeoutMs = 20_000,
+): Promise<any> {
+  const start = Date.now();
+  for (;;) {
+    const hit = signals.find(predicate);
+    if (hit) return hit;
+    if (Date.now() - start > timeoutMs) throw new Error('No matching signal');
+    await new Promise((r) => setTimeout(r, 200));
+  }
 }

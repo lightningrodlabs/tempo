@@ -434,9 +434,9 @@ dependencies = [
 
 [[package]]
 name = "hdk_derive"
-version = "0.7.2"
+version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c4d00fcc56dadeaae10671f0f730d998c5aed52bd026dbd31d0ef0e5fbbfdc95"
+checksum = "2fc94d9727b5070a1f303ebf947af82b464be30e37d4096d2470a62002383275"
 dependencies = [
  "darling",
  "heck",
@@ -456,9 +456,9 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "holo_hash"
-version = "0.7.2"
+version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7e02ed90c2ee6df51cf1d54ff3b5f748f3e899b6e27b6648c5adc34aaaf48569"
+checksum = "d78591bf2a419842165d6d92e8a48a055e4dd80bcb56be3617ef713909890c5a"
 dependencies = [
  "base64",
  "blake2b_simd",
@@ -466,7 +466,7 @@ dependencies = [
  "futures",
  "holochain_serialized_bytes",
  "holochain_util",
- "holochain_wasmer_common 0.0.104",
+ "holochain_wasmer_common",
  "must_future",
  "serde",
  "serde_bytes",
@@ -476,9 +476,9 @@ dependencies = [
 
 [[package]]
 name = "holochain_integrity_types"
-version = "0.7.2"
+version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8af4a5cd397ce57e7f5fb53b708ab92d9c17cda3e30d2309ea58f4353009e60a"
+checksum = "29462479630ac172354b5a91f1dba9b95ef2bead2ad083e3c2ec9f681fbcb635"
 dependencies = [
  "holo_hash",
  "holochain_secure_primitive",
@@ -493,9 +493,9 @@ dependencies = [
 
 [[package]]
 name = "holochain_nonce"
-version = "0.7.2"
+version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e245a291d3436472d1f4423bf25fdc1ad520066abe43ff34cca6245c6c7fe64a"
+checksum = "e138ec144b1bb8fe4a10d4e3a863782f110b225310c443cacc005b61b89f971c"
 dependencies = [
  "getrandom",
  "holochain_secure_primitive",
@@ -575,25 +575,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "holochain_wasmer_common"
-version = "0.0.104"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3edc24c5b93b0e51ec891cf7a0064d2c8b39fffc0ce89470c81e4b38d430feff"
-dependencies = [
- "holochain_serialized_bytes",
- "serde",
- "serde_bytes",
- "thiserror",
-]
-
-[[package]]
 name = "holochain_wasmer_guest"
 version = "0.0.103"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "61240928f47ade6f74289c9a07c0ff0bad95d6d3ea92a34edaee1cd7f5cb9246"
 dependencies = [
  "holochain_serialized_bytes",
- "holochain_wasmer_common 0.0.103",
+ "holochain_wasmer_common",
  "paste",
  "serde",
  "tracing",
@@ -601,9 +589,9 @@ dependencies = [
 
 [[package]]
 name = "holochain_zome_types"
-version = "0.7.2"
+version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d7998dddf760020143ee020208a0e18e353600b445ec9410a8445860628b1ca3"
+checksum = "804ea6acc1aa6b15ac85112b7e70f1498dce608d58802ba521138e0561856d4d"
 dependencies = [
  "derive_more 2.1.1",
  "holo_hash",
@@ -611,7 +599,7 @@ dependencies = [
  "holochain_nonce",
  "holochain_serialized_bytes",
  "holochain_timestamp",
- "holochain_wasmer_common 0.0.104",
+ "holochain_wasmer_common",
  "serde",
  "serde_bytes",
  "strum",
