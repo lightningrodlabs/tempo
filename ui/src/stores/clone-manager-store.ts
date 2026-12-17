@@ -17,7 +17,7 @@ import { asyncDerived, type Loadable } from '@square/svelte-store';
 import { hashEqual } from '../utils';
 import { ROLE_NAME } from '../types';
 import { TempoClient } from '../tempo/client';
-import { GroupStore } from '../store/group-store';
+import { GroupStore, type Directory } from '../store/group-store';
 import { CalendarStore, GROUP_COLORS } from '../store/calendar-store';
 
 export interface CellInfoNormalized {
@@ -42,9 +42,12 @@ export class TempoStore {
 }
 
 /** The agents of a cell that have a profile, without me. */
-export function peersOf(profilesClient: ProfilesClient, me: Uint8Array) {
-  return async () =>
-    (await profilesClient.getAgentsWithProfile()).filter((a) => !hashEqual(a, me));
+/** The members of a group: the agents with a profile, and their nicknames. */
+export function directoryOf(profilesClient: ProfilesClient): Directory {
+  return {
+    members: () => profilesClient.getAgentsWithProfile(),
+    nickname: async (agent) => (await profilesClient.getAgentProfile(agent))?.entry.nickname,
+  };
 }
 
 export class CloneManagerStore {
@@ -110,7 +113,7 @@ export class CloneManagerStore {
             color: GROUP_COLORS[0],
           },
           new TempoClient(this.client, { cell_id: $activeCellInfoNormalized.cellId }),
-          peersOf(profilesClient, this.client.myPubKey),
+          directoryOf(profilesClient),
         );
         const viewerTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
         return new TempoStore(profilesStore, $activeDnaHash, new CalendarStore([group], viewerTz));

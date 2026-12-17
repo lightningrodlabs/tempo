@@ -19,6 +19,41 @@ export function tagsFrom(text: string): string[] {
   return [...new Set(text.split(',').map((t) => t.trim()).filter((t) => t.length > 0))];
 }
 
+/** People outside Moss from a text with one `Name <contact>` per line. */
+export function externalFrom(text: string): { name: string; contact: string }[] {
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .map((line) => {
+      const m = /^(.*?)\s*<([^>]*)>\s*$/.exec(line);
+      return m ? { name: m[1].trim(), contact: m[2].trim() } : { name: line, contact: '' };
+    });
+}
+
+/** The text for `externalFrom`. */
+export function externalText(list: { name: string; contact: string }[]): string {
+  return list.map((p) => (p.contact ? `${p.name} <${p.contact}>` : p.name)).join('\n');
+}
+
+/** The most minutes a reminder can be before an event: 4 weeks. */
+const MAX_REMINDER = 40320;
+
+/** Reminder minutes from a comma-separated text: whole numbers from 0 to 4 weeks, sorted, no repeats. */
+export function remindersFrom(text: string): number[] {
+  const ok = text
+    .split(',')
+    .map((t) => t.trim())
+    .filter((t) => /^\d+$/.test(t))
+    .map(Number)
+    .filter((n) => n <= MAX_REMINDER);
+  return [...new Set(ok)].sort((a, b) => a - b);
+}
+
+export function remindersText(list: number[]): string {
+  return list.join(', ');
+}
+
 /** A new untitled event: one hour at `dateTime` in `tz`, or all day on `date`. */
 export function newEvent(at: { dateTime: string; tz: string } | { date: string }): EventContent {
   if ('date' in at) {

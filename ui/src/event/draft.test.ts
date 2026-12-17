@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newEvent, tagsFrom, toggleAllDay } from './draft';
+import { externalFrom, externalText, newEvent, remindersFrom, remindersText, tagsFrom, toggleAllDay } from './draft';
 
 const timed = { v: 1 as const, title: 'x', tags: [], start: '2026-12-17T10:00', end: '2026-12-17T11:00', tz: 'Europe/Berlin' };
 
@@ -32,5 +32,31 @@ describe('newEvent', () => {
   });
   it('makes an all-day event on a date', () => {
     expect(newEvent({ date: '2026-12-17' })).toMatchObject({ allDay: true, start: '2026-12-17', end: '2026-12-18' });
+  });
+});
+
+describe('external people', () => {
+  it('externalFrom reads names and contacts', () => {
+    expect(externalFrom('Ann Lee <ann@example.org>\n\n  Bob  \nCy <+1 555 0100>')).toEqual([
+      { name: 'Ann Lee', contact: 'ann@example.org' },
+      { name: 'Bob', contact: '' },
+      { name: 'Cy', contact: '+1 555 0100' },
+    ]);
+  });
+
+  it('externalText round-trips', () => {
+    const list = [{ name: 'Ann', contact: 'ann@example.org' }, { name: 'Bob', contact: '' }];
+    expect(externalFrom(externalText(list))).toEqual(list);
+  });
+});
+
+describe('reminders', () => {
+  it('remindersFrom drops bad values', () => {
+    expect(remindersFrom('10, x, -5, 10, 60')).toEqual([10, 60]);
+    expect(remindersFrom('1.5, 40321, 0')).toEqual([0]);
+  });
+
+  it('remindersText round-trips', () => {
+    expect(remindersFrom(remindersText([5, 30]))).toEqual([5, 30]);
   });
 });

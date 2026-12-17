@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { get } from 'svelte/store';
+import { encodeHashToBase64 } from '@holochain/client';
 import { GroupStore } from './group-store';
 import { FakeTempo, makeItem } from './fake';
 import type { EventContent } from '../event/model';
@@ -12,9 +13,11 @@ const titles = (g: GroupStore) => [...get(g.items).values()].map((i) => JSON.par
 
 function store() {
   const fake = new FakeTempo();
-  const g = new GroupStore(meta, fake.asClient(), async () => [peer]);
+  const g = new GroupStore(meta, fake.asClient(), { members: async () => [peer, fake.myPubKey], nickname: async () => undefined });
   return { fake, g };
 }
+const b64 = (a: Uint8Array) => encodeHashToBase64(a);
+const carol = new Uint8Array(39).fill(8);
 
 describe('GroupStore', () => {
   it('never drops an item that a bucket read does not return', async () => {
@@ -104,11 +107,53 @@ describe('GroupStore', () => {
     expect(JSON.parse(fake.created[1].content).title).toBe('New');
   });
 
+  it('apply passes new people to the update and the new series', async () => {
+    const { fake, g } = store();
+    const item = await g.createEvent({ ...ev('Standup'), rrule: 'FREQ=DAILY' }, { people: [peer] });
+    await g.apply(item, { update: { ...ev('Standup'), rrule: 'FREQ=DAILY;COUNT=2' }, create: { ...ev('New'), rrule: 'FREQ=DAILY' } }, [peer, carol]);
+    expect(fake.updated[0].people).toEqual([peer, carol]);
+    expect(fake.created[1].people).toEqual([peer, carol]);
+  });
+
   it('apply removes', async () => {
     const { fake, g } = store();
     const item = await g.createEvent(ev('Standup'));
     await g.apply(item, { remove: true });
     expect(fake.deleted).toEqual([item.latest]);
+  });
+
+  it('create invites each person', async () => {
+    const { fake, g } = store();
+    await g.createEvent(ev('Review'), { edit: 'People', people: [peer, carol] });
+    expect(fake.created[0].buckets).toEqual(['event.2026-12', `invited.${b64(peer)}`, `invited.${b64(carol)}`]);
+  });
+
+  it('update invites only new people', async () => {
+    const { fake, g } = store();
+    const item = await g.createEvent(ev('Review'), { people: [peer] });
+    await g.updateEvent(item, ev('Review'), [peer, carol]);
+    expect(fake.updated[0].add_buckets).toEqual([`invited.${b64(carol)}`]);
+    expect(fake.updated[0].people).toEqual([peer, carol]);
+  });
+
+  it('update keeps the people by default', async () => {
+    const { fake, g } = store();
+    const item = await g.createEvent(ev('Review'), { people: [peer] });
+    await g.updateEvent(item, ev('Moved'));
+    expect(fake.updated[0].people).toEqual([peer]);
+    expect(fake.updated[0].add_buckets).toEqual([]);
+  });
+
+  it('everyone adds no invited buckets', async () => {
+    const { fake, g } = store();
+    await g.createEvent({ ...ev('Standup'), everyone: true }, { people: [peer] });
+    expect(fake.created[0].buckets).toEqual(['event.2026-12']);
+  });
+
+  it('peers come from the directory without me', async () => {
+    const { fake, g } = store();
+    await g.createEvent(ev('Standup'));
+    expect(fake.notified[0].peers).toEqual([peer]);
   });
 
   it('marks a deleted item and notifies', async () => {

@@ -1,9 +1,10 @@
 <script lang="ts" context="module">
   import type { EventContent } from '../event/model';
-  import type { Item } from '../tempo/client';
+  import type { AgentPubKey } from '@holochain/client';
+  import type { EditRule, Item } from '../tempo/client';
 
   export type EditorDraft =
-    | { mode: 'new'; groupId?: string; event: EventContent }
+    | { mode: 'new'; groupId?: string; event: EventContent; edit?: EditRule; people?: AgentPubKey[] }
     | { mode: 'edit'; groupId: string; item: Item; event: EventContent; occurrence: string; series: EventContent };
 </script>
 
@@ -18,7 +19,8 @@
   import '@shoelace-style/shoelace/dist/components/option/option.js';
   import type { CalendarStore } from '../store/calendar-store';
   import { parseEvent, serializeEvent } from '../event/model';
-  import { tagsFrom, toggleAllDay } from '../event/draft';
+  import { externalFrom, externalText, remindersFrom, remindersText, tagsFrom, toggleAllDay } from '../event/draft';
+  import PeopleField from './PeopleField.svelte';
   import { mayEdit } from '../tempo/client';
   import { isRepeating } from '../event/repeat';
   import { planDelete, planEdit, type Scope } from '../event/scope';
@@ -36,6 +38,17 @@
   let dialog: any;
   let event: EventContent = { ...draft.event };
   let tagsText = event.tags.join(', ');
+  let externalInput = externalText(event.external ?? []);
+  let remindersInput = remindersText(event.reminders ?? [10]);
+  let everyone = !!event.everyone;
+  let people: AgentPubKey[] = draft.mode === 'edit' ? draft.item.record.people : draft.people ?? [];
+  let edit: EditRule = draft.mode === 'edit' ? draft.item.record.edit : draft.edit ?? 'Anyone';
+  const RULES: [EditRule, string][] = [
+    ['Creator', 'Only me'],
+    ['People', 'Me and invited people'],
+    ['Anyone', 'Anyone in the group'],
+  ];
+  const ruleLabel = (r: EditRule) => (r === 'Creator' ? 'Only the creator' : r === 'People' ? 'The creator and invited people' : 'Anyone in the group');
   let groupId =
     draft.groupId ??
     (calendar.group(localStorage.getItem(LAST_GROUP) ?? '') ? localStorage.getItem(LAST_GROUP)! : calendar.groups[0].meta.id);
@@ -50,7 +63,14 @@
 
   $: group = calendar.group(groupId)!;
   $: readOnly = draft.mode === 'edit' && !mayEdit(draft.item.record, group.client.myPubKey);
-  $: candidate = { ...event, tags: tagsFrom(tagsText) } as EventContent;
+  $: external = externalFrom(externalInput);
+  $: candidate = {
+    ...event,
+    tags: tagsFrom(tagsText),
+    everyone: everyone || undefined,
+    external: external.length ? external : undefined,
+    reminders: remindersFrom(remindersInput),
+  } as EventContent;
   /** The candidate with the rule of the form. `rrule` is always present, so a removed rule clears it. */
   $: withRule = { ...candidate, rrule: ruleFromForm(repeat, series) } as EventContent;
   $: valid = candidate.title.trim().length > 0 && parseEvent(serializeEvent(candidate)) !== undefined;
@@ -68,6 +88,10 @@
 
   function afterHide(e: Event) {
     if (e.target === dialog) dispatch('close');
+  }
+
+  function setEdit(e: Event) {
+    edit = value(e) as EditRule;
   }
 
   function setAllDay(e: Event) {
@@ -93,10 +117,10 @@
     }
     run(async () => {
       if (draft.mode === 'edit') {
-        await group.updateEvent(draft.item, single(withRule));
+        await group.updateEvent(draft.item, single(withRule), people);
       } else {
         localStorage.setItem(LAST_GROUP, groupId);
-        await group.createEvent(single(withRule));
+        await group.createEvent(single(withRule), { edit, people });
       }
     });
   }
@@ -116,11 +140,11 @@
     const { item, occurrence } = draft;
     const plan =
       action === 'delete' ? planDelete(draft.series, occurrence, e.detail) : planEdit(draft.series, occurrence, e.detail, withRule);
-    run(() => group.apply(item, plan));
+    run(() => group.apply(item, plan, people));
   }
 
   function duplicate() {
-    dispatch('duplicate', { mode: 'new', groupId, event: single({ ...withRule }) });
+    dispatch('duplicate', { mode: 'new', groupId, event: single({ ...withRule }), edit, people });
   }
 
   function onRequestClose(e: any) {
@@ -174,6 +198,23 @@
       </sl-select>
     {/if}
 
+    {#key groupId}
+      <PeopleField {group} bind:people bind:everyone bind:external={externalInput} disabled={readOnly} />
+    {/key}
+
+    {#if draft.mode === 'new'}
+      <sl-select label="Who can change this" value={edit} hoist on:sl-change={setEdit}>
+        {#each RULES as [rule, label]}
+          <sl-option value={rule}>{label}</sl-option>
+        {/each}
+      </sl-select>
+    {:else}
+      <div class="rule">Who can change this: {ruleLabel(edit)}</div>
+    {/if}
+
+    <sl-input label="Reminders (minutes before, comma separated)" value={remindersInput} disabled={readOnly}
+      on:sl-input={on((v) => (remindersInput = v))}></sl-input>
+
     <sl-input label="Location" value={event.location ?? ''} disabled={readOnly}
       on:sl-input={on((v) => (event.location = v || undefined))}></sl-input>
     <sl-textarea label="Description" value={event.description ?? ''} disabled={readOnly}
@@ -223,6 +264,10 @@
   }
   .spacer {
     flex: 1;
+  }
+  .rule {
+    font-size: 13px;
+    color: #555;
   }
   .error {
     color: #b00020;

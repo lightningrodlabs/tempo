@@ -17,7 +17,7 @@
   import Calendar from './Calendar.svelte';
   import NetworkOnboarding from './components/NetworkOnboarding.svelte';
   import CloneManagerActiveButton from './components/CloneManagerActiveButton.svelte';
-  import { CloneManagerStore, TempoStore, peersOf } from './stores/clone-manager-store';
+  import { CloneManagerStore, TempoStore, directoryOf } from './stores/clone-manager-store';
   import { clearDefaultProfile } from './defaultProfile';
   import { clientContext, cloneManagerStoreContext, storeContext } from './contexts';
 
@@ -57,7 +57,7 @@
               new GroupStore(
                 g.meta,
                 new TempoClient(g.client, { role_name: ROLE_NAME }),
-                peersOf(g.profiles, g.client.myPubKey),
+                directoryOf(g.profiles),
               ),
           ),
           viewerTz,

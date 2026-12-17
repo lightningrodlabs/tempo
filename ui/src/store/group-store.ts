@@ -6,6 +6,12 @@ import { bucketsFor } from '../event/time';
 import { isRepeating } from '../event/repeat';
 import type { Plan } from '../event/scope';
 
+/** The members of a group, as its profiles know them. */
+export interface Directory {
+  members(): Promise<AgentPubKey[]>;
+  nickname(agent: AgentPubKey): Promise<string | undefined>;
+}
+
 export interface GroupMeta {
   id: string;
   name: string;
@@ -13,6 +19,9 @@ export interface GroupMeta {
 }
 
 const KIND = 'event';
+
+const invited = (people: AgentPubKey[]) => people.map((a) => `invited.${encodeHashToBase64(a)}`);
+const sameKey = (a: AgentPubKey, b: AgentPubKey) => encodeHashToBase64(a) === encodeHashToBase64(b);
 
 /** The buckets of an event: the repeating bucket, or one per UTC month that it touches. */
 export function eventBuckets(e: EventContent): string[] {
@@ -37,8 +46,13 @@ export class GroupStore {
   constructor(
     public meta: GroupMeta,
     public client: TempoClient,
-    private peers: () => Promise<AgentPubKey[]>,
+    public directory: Directory,
   ) {}
+
+  /** The other members, who get a signal after each write. */
+  private async peers(): Promise<AgentPubKey[]> {
+    return (await this.directory.members()).filter((a) => !sameKey(a, this.client.myPubKey));
+  }
 
   private publish(): void {
     const map = new Map(this.resolved);
@@ -95,7 +109,7 @@ export class GroupStore {
       edit: opts.edit ?? 'Anyone',
       people: opts.people ?? [],
       content: serializeEvent(e),
-      buckets: eventBuckets(e),
+      buckets: [...eventBuckets(e), ...(e.everyone ? [] : invited(opts.people ?? []))],
       related_to: [],
     });
     this.merge([item]);
@@ -103,15 +117,16 @@ export class GroupStore {
     return item;
   }
 
-  async updateEvent(item: Item, e: EventContent): Promise<Item> {
+  async updateEvent(item: Item, e: EventContent, people: AgentPubKey[] = item.record.people): Promise<Item> {
     const old = parseEvent(item.record.content);
-    const have = new Set(old ? eventBuckets(old) : []);
+    const have = new Set([...(old ? eventBuckets(old) : []), ...(old?.everyone ? [] : invited(item.record.people))]);
+    const want = [...eventBuckets(e), ...(e.everyone ? [] : invited(people))];
     const updated = await this.client.updateRecord({
       root: item.root,
       previous: item.latest,
-      people: item.record.people,
+      people,
       content: serializeEvent(e, item.record.content),
-      add_buckets: eventBuckets(e).filter((b) => !have.has(b)),
+      add_buckets: want.filter((b) => !have.has(b)),
     });
     this.merge([updated]);
     await this.tell(updated);
@@ -125,14 +140,17 @@ export class GroupStore {
     await this.tell(gone);
   }
 
-  /** Writes a plan for a repeating event. A new series keeps the edit rule and people of `item`. */
-  async apply(item: Item, plan: Plan): Promise<void> {
+  /**
+   * Writes a plan for a repeating event. A new series keeps the edit rule of `item`. Both the
+   * series and a new series get `people`, which defaults to the people of `item`.
+   */
+  async apply(item: Item, plan: Plan, people: AgentPubKey[] = item.record.people): Promise<void> {
     if (plan.remove) {
       await this.deleteEvent(item);
       return;
     }
-    if (plan.update) await this.updateEvent(item, plan.update);
-    if (plan.create) await this.createEvent(plan.create, { edit: item.record.edit, people: item.record.people });
+    if (plan.update) await this.updateEvent(item, plan.update, people);
+    if (plan.create) await this.createEvent(plan.create, { edit: item.record.edit, people });
   }
 
   /** Merges the items of incoming signals. Returns the stop function. */

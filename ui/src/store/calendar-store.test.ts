@@ -10,7 +10,7 @@ const ev = (title: string) => ({ v: 1, title, tags: [], start: '2026-12-17T10:00
 
 function group(id: string) {
   const fake = new FakeTempo();
-  return { fake, g: new GroupStore({ id, name: id, color: '#000' }, fake.asClient(), async () => []) };
+  return { fake, g: new GroupStore({ id, name: id, color: '#000' }, fake.asClient(), { members: async () => [], nickname: async () => undefined }) };
 }
 
 describe('CalendarStore', () => {
