@@ -16,6 +16,18 @@ export interface EventContent {
   start: string;
   end: string;
   tz?: string;
+  /** An iCalendar RRULE without DTSTART, for example `FREQ=WEEKLY;BYDAY=MO`. */
+  rrule?: string;
+  /** Occurrence keys (original starts) that the series skips. */
+  exdates?: string[];
+  /** Changed fields of single occurrences, by occurrence key. */
+  overrides?: Record<string, Partial<EventContent>>;
+  /** Invited people outside Moss. */
+  external?: { name: string; contact: string }[];
+  /** Minutes before the start. The default is [10]. */
+  reminders?: number[];
+  /** Every member of the group is invited. */
+  everyone?: boolean;
   [key: string]: unknown;
 }
 
@@ -33,6 +45,25 @@ function validRange(e: EventContent): boolean {
   }
 }
 
+const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+const isStrings = (x: unknown) => Array.isArray(x) && x.every((s) => typeof s === 'string');
+
+/** Removes each optional field whose type is wrong, so one bad field does not hide the event. */
+function dropBadFields(e: Record<string, unknown>): void {
+  const ok: Record<string, (x: unknown) => boolean> = {
+    rrule: (x) => typeof x === 'string',
+    exdates: isStrings,
+    overrides: (x) => isObject(x) && Object.values(x).every(isObject),
+    external: (x) =>
+      Array.isArray(x) && x.every((p) => isObject(p) && typeof p.name === 'string' && typeof p.contact === 'string'),
+    reminders: (x) => Array.isArray(x) && x.every((m) => typeof m === 'number' && Number.isFinite(m)),
+    everyone: (x) => typeof x === 'boolean',
+  };
+  for (const [field, check] of Object.entries(ok)) {
+    if (field in e && !check(e[field])) delete e[field];
+  }
+}
+
 /** The event in `json`, or undefined if it is not a valid version 1 event. */
 export function parseEvent(json: string): EventContent | undefined {
   let raw: any;
@@ -46,6 +77,7 @@ export function parseEvent(json: string): EventContent | undefined {
   if (typeof raw.start !== 'string' || typeof raw.end !== 'string') return undefined;
   const tags = Array.isArray(raw.tags) ? raw.tags.filter((t: unknown) => typeof t === 'string') : [];
   const event: EventContent = { ...raw, tags };
+  dropBadFields(event);
   return validRange(event) ? event : undefined;
 }
 

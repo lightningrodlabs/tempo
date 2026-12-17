@@ -26,6 +26,7 @@
     "@shoelace-style/shoelace": "^2.3.0",
     "@square/svelte-store": "^1.0.18",
     "@theweave/api": "^0.7.0-rc.7",
+    "rrule-temporal": "^2.3.2",
     "temporal-polyfill": "0.3.0",
     "uuid": "^10.0.0"
   },

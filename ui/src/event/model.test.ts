@@ -30,6 +30,26 @@ describe('parseEvent', () => {
   });
 });
 
+describe('parseEvent repeat fields', () => {
+  it('drops repeat fields of the wrong type', () => {
+    const e = parseEvent(JSON.stringify({ ...timed, rrule: 5, exdates: 'x', overrides: [], reminders: ['a'], everyone: 'yes', external: 'z' }))!;
+    expect(e).toBeDefined();
+    for (const k of ['rrule', 'exdates', 'overrides', 'reminders', 'everyone', 'external']) expect(e).not.toHaveProperty(k);
+  });
+
+  it('keeps valid repeat fields', () => {
+    const fields = {
+      rrule: 'FREQ=DAILY',
+      exdates: ['2026-12-18T10:00'],
+      overrides: { '2026-12-19T10:00': { title: 'x' } },
+      reminders: [5, 30],
+      everyone: true,
+      external: [{ name: 'Ann', contact: 'ann@example.org' }],
+    };
+    expect(parseEvent(JSON.stringify({ ...timed, ...fields }))).toMatchObject(fields);
+  });
+});
+
 describe('serializeEvent', () => {
   it('keeps fields it does not know from the previous content', () => {
     const prev = JSON.stringify({ ...timed, futureField: 42 });
