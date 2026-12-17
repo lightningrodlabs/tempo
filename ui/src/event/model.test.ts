@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseEvent, serializeEvent } from './model';
 
-const timed = { v: 1, title: 'Standup', tags: [], start: '2026-12-17T10:00', end: '2026-12-17T10:30', tz: 'Europe/Berlin' };
-const allDay = { v: 1, title: 'Offsite', tags: ['team'], allDay: true, start: '2026-12-17', end: '2026-12-18' };
+const timed = { v: 1 as const, title: 'Standup', tags: [], start: '2026-12-17T10:00', end: '2026-12-17T10:30', tz: 'Europe/Berlin' };
+const allDay = { v: 1 as const, title: 'Offsite', tags: ['team'], allDay: true, start: '2026-12-17', end: '2026-12-18' };
 
 describe('parseEvent', () => {
   it('accepts a timed and an all-day event', () => {
