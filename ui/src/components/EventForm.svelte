@@ -26,7 +26,7 @@
   import DialogLayout from './DialogLayout.svelte';
 
   export let group: GroupStore;
-  export let draft: EditorDraft;
+  export let draft: Exclude<EditorDraft, { mode: 'block' }>;
   export let viewerTz: string;
 
   const dispatch = createEventDispatcher<{ close: void; duplicate: EditorDraft }>();
@@ -76,6 +76,11 @@
   /** The candidate with the rule of the form. `rrule` is always present, so a removed rule clears it. */
   $: withRule = { ...candidate, rrule: ruleForSave(repeat, series) } as EventContent;
   $: valid = candidate.title.trim().length > 0 && parseEvent(serializeEvent(candidate)) !== undefined;
+
+  /** The event that the form holds now. */
+  export function snapshot(): EventContent {
+    return withRule;
+  }
 
   const value = (e: Event) => (e.target as HTMLInputElement).value;
   const setTitle = (e: Event) => (event.title = value(e));

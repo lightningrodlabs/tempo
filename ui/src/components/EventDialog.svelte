@@ -1,11 +1,13 @@
 <script lang="ts" context="module">
   import type { EventContent } from '../event/model';
+  import type { BlockContent } from '../busy/model';
   import type { AgentPubKey } from '@holochain/client';
   import type { EditRule, Item } from '../tempo/client';
 
   /** What the dialog opens. `origin` is the clicked event or time slot, for the dialog to grow out of. */
   export type EditorDraft =
     | { mode: 'new'; groupId?: string; event: EventContent; edit?: EditRule; people?: AgentPubKey[]; origin?: DOMRect }
+    | { mode: 'block'; groupId?: string; item?: Item; block: BlockContent; origin?: DOMRect }
     | { mode: 'edit'; groupId: string; item: Item; event: EventContent; occurrence: string; series: EventContent; origin?: DOMRect };
 </script>
 
@@ -16,6 +18,8 @@
   import '@shoelace-style/shoelace/dist/components/icon-button/icon-button.js';
   import '@shoelace-style/shoelace/dist/components/select/select.js';
   import '@shoelace-style/shoelace/dist/components/option/option.js';
+  import '@shoelace-style/shoelace/dist/components/radio-group/radio-group.js';
+  import '@shoelace-style/shoelace/dist/components/radio-button/radio-button.js';
   import type { CalendarStore } from '../store/calendar-store';
   import { currentItem } from '../store/group-store';
   import { LAST_GROUP, single } from '../store/save';
@@ -27,6 +31,9 @@
   import { morphFrames } from '../motion';
   import EventView from './EventView.svelte';
   import EventForm from './EventForm.svelte';
+  import BlockForm from './BlockForm.svelte';
+  import { newBlock } from '../busy/model';
+  import { eventFrom } from '../busy/save';
 
   export let calendar: CalendarStore;
   export let draft: EditorDraft;
@@ -36,7 +43,9 @@
   let dialog: any;
   let groupId =
     draft.groupId ??
-    (calendar.group(localStorage.getItem(LAST_GROUP) ?? '') ? localStorage.getItem(LAST_GROUP)! : calendar.groups[0].meta.id);
+    (draft.mode === 'block'
+      ? calendar.settings.homeGroup(calendar.groups.map((g) => g.meta.id))
+      : calendar.group(localStorage.getItem(LAST_GROUP) ?? '') ? localStorage.getItem(LAST_GROUP)! : calendar.groups[0].meta.id);
 
   $: group = calendar.group(groupId)!;
   $: items = group.items;
@@ -48,7 +57,9 @@
    * so a peer's change does not close a form with typed changes.
    */
   let formShown = false;
-  $: formShown = showsForm(formShown, item, group.client.myPubKey);
+  $: formShown = draft.mode === 'block' || showsForm(formShown, item, group.client.myPubKey);
+  /** A new item can switch between an event and blocked time. */
+  $: switchable = draft.mode === 'new' || (draft.mode === 'block' && !draft.item);
   $: occurrence = draft.mode === 'edit' && isRepeating(draft.series) ? draft.occurrence : undefined;
 
   const OPTIONS = { duration: 250, easing: 'ease' };
@@ -90,11 +101,27 @@
 
   /** A new event starts with the title. */
   function initialFocus(e: Event) {
-    if (e.target !== dialog || draft.mode !== 'new') return;
+    if (e.target !== dialog || !switchable) return;
     const title = dialog.querySelector('sl-input.title');
     if (!title) return;
     e.preventDefault();
     title.focus();
+  }
+
+  let eventForm: any;
+  let blockForm: any;
+
+  /** The switch keeps the time fields typed so far, and the origin, so the dialog does not animate again. */
+  function onKind(e: Event) {
+    const kind = value(e);
+    if (draft.mode === 'new' && kind === 'block') {
+      const typed: EventContent = eventForm?.snapshot() ?? draft.event;
+      groupId = calendar.settings.homeGroup(calendar.groups.map((g) => g.meta.id));
+      draft = { mode: 'block', block: newBlock(typed), origin: draft.origin };
+    } else if (draft.mode === 'block' && !draft.item && kind === 'event') {
+      const typed = blockForm?.snapshot() ?? draft.block;
+      draft = { mode: 'new', event: eventFrom(typed, calendar.viewerTz), origin: draft.origin };
+    }
   }
 
   function forward(e: CustomEvent<EditorDraft>) {
@@ -114,7 +141,7 @@
   bind:this={dialog}
   class="event-dialog"
   no-header
-  label={draft.mode === 'new' ? 'New event' : draft.event.title || 'Event'}
+  label={draft.mode === 'new' ? 'New event' : draft.mode === 'block' ? 'Blocked time' : draft.event.title || 'Event'}
   style="--width: 52rem"
   on:sl-request-close={onRequestClose}
   on:sl-after-hide={afterHide}
@@ -123,7 +150,26 @@
   <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
   <sl-icon-button class="close" library="system" name="x-lg" label="Close" on:click={close}></sl-icon-button>
 
-  {#if !formShown && item}
+  {#if switchable}
+    <sl-radio-group class="kind" value={draft.mode === 'block' ? 'block' : 'event'} on:sl-change={onKind}>
+      <sl-radio-button value="event">Event</sl-radio-button>
+      <sl-radio-button value="block">Blocked time</sl-radio-button>
+    </sl-radio-group>
+  {/if}
+
+  {#if draft.mode === 'block'}
+    <BlockForm bind:this={blockForm} {group} {draft} settings={calendar.settings} viewerTz={calendar.viewerTz} on:close={close}>
+      <svelte:fragment slot="group">
+        {#if switchable && calendar.groups.length > 1}
+          <sl-select class="group" label="Group" value={groupId} hoist on:sl-change={setGroup}>
+            {#each calendar.groups as g}
+              <sl-option value={g.meta.id}>{g.meta.name}</sl-option>
+            {/each}
+          </sl-select>
+        {/if}
+      </svelte:fragment>
+    </BlockForm>
+  {:else if !formShown && item}
     <EventView {group} {item} {occurrence} event={draft.event} viewerTz={calendar.viewerTz} />
     <div slot="footer" class="footer">
       {#if provisional}<div class="note">This change is still arriving. You can edit it in a moment.</div>{/if}
@@ -136,7 +182,7 @@
       </div>
     </div>
   {:else}
-    <EventForm {group} {draft} viewerTz={calendar.viewerTz} on:close={close} on:duplicate={forward}>
+    <EventForm bind:this={eventForm} {group} {draft} viewerTz={calendar.viewerTz} on:close={close} on:duplicate={forward}>
       <svelte:fragment slot="group">
         {#if draft.mode === 'new' && calendar.groups.length > 1}
           <sl-select class="group" label="Group" value={groupId} hoist on:sl-change={setGroup}>
@@ -160,6 +206,9 @@
     right: 12px;
     z-index: 1;
     font-size: 1.1rem;
+  }
+  .kind {
+    margin-bottom: 12px;
   }
   .group {
     width: 12rem;
