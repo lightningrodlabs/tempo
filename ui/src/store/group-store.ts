@@ -21,6 +21,8 @@ export const SIGNAL_MAX_ITEMS = 100;
 export interface Directory {
   members(): Promise<AgentPubKey[]>;
   nickname(agent: AgentPubKey): Promise<string | undefined>;
+  /** The profile picture as a data URL, if the member has one. */
+  avatar?(agent: AgentPubKey): Promise<string | undefined>;
   /** The last presence Moss reported, or undefined where Moss gives none. */
   online?(): Statuses | undefined;
 }

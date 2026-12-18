@@ -1,6 +1,7 @@
 <script lang="ts">
   import { createEventDispatcher, onMount } from 'svelte';
   import '@shoelace-style/shoelace/dist/components/button/button.js';
+  import '@holochain-open-dev/elements/dist/elements/holo-identicon.js';
   import { encodeHashToBase64, type AgentPubKey } from '@holochain/client';
   import { Temporal } from 'temporal-polyfill';
   import type { GroupStore } from '../store/group-store';
@@ -31,6 +32,21 @@
   let shown: Temporal.PlainDate | undefined;
   $: day = shown ?? eventDay;
   $: lanes = people.slice(0, MAX_LANES);
+
+  /** The profile pictures of the lanes, by agent key (base64). A lane without one shows an identicon. */
+  let avatars = new Map<string, string>();
+  $: loadAvatars(lanes);
+  function loadAvatars(ps: AgentPubKey[]) {
+    for (const p of ps) {
+      const k = encodeHashToBase64(p);
+      if (avatars.has(k)) continue;
+      avatars.set(k, '');
+      group.directory.avatar?.(p).then(
+        (a) => a && (avatars = new Map(avatars).set(k, a)),
+        (e) => console.warn('[Tempo] avatar did not load', e),
+      );
+    }
+  }
 
   let mounted = false;
   onMount(() => {
@@ -116,29 +132,43 @@
     <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
     <sl-button size="small" on:click={next} aria-label="Day after">&#8250;</sl-button>
   </div>
-  <div class="scale">
-    {#each hours as h}
-      <span style="left: {((h - 8) / 12) * 100}%">{String(h).padStart(2, '0')}</span>
-    {/each}
+  <div class="row">
+    <div class="gutter"></div>
+    <div class="scale">
+      {#each hours as h}
+        <span style="left: {((h - 8) / 12) * 100}%">{String(h).padStart(2, '0')}</span>
+      {/each}
+    </div>
   </div>
-  <!-- svelte-ignore a11y-no-static-element-interactions -->
-  <div class="lanes" class:can={!!span} bind:this={lanesEl}
-    on:pointerdown={down} on:pointermove={moveTo} on:pointerup={up} on:pointercancel={() => (drag = undefined)}>
-  {#each lanes as p, i}
-    <div class="lane">
-      <div class="name">{label(p, $names)}</div>
-      <div class="track">
+  <div class="row">
+    <div class="faces">
+      {#each lanes as p}
+        {@const k = encodeHashToBase64(p)}
+        <div class="face" title={label(p, $names)}>
+          {#if avatars.get(k)}
+            <img src={avatars.get(k)} alt={label(p, $names)} />
+          {:else}
+            <holo-identicon hash={p} size={22} disable-tooltip disable-copy></holo-identicon>
+          {/if}
+        </div>
+      {/each}
+    </div>
+    <!-- svelte-ignore a11y-no-static-element-interactions -->
+    <div class="tracks" class:can={!!span} bind:this={lanesEl}
+      on:pointerdown={down} on:pointermove={moveTo} on:pointerup={up} on:pointercancel={() => (drag = undefined)}>
+    {#each lanes as p, i}
+      <div class="track" title={label(p, $names)}>
         {#each bars(shownSpans[i] ?? []) as b}
           <div class="bar {b.level}" style="left: {b.left}%; width: {b.width}%"></div>
         {/each}
       </div>
-    </div>
-  {/each}
+    {/each}
     {#if box}
       <div class="marker" class:dragging={!!drag} style="left: {box.left}%; width: {box.width}%">
         {#if drag}<span class="time">{slotLabel(drag.slot, viewerTz).split(', ')[1]}</span>{/if}
       </div>
     {/if}
+    </div>
   </div>
   {#if span}<div class="note">Drag the blue box, or click a lane, to move the event.</div>{/if}
   <div class="label">Suggested times</div>
@@ -170,7 +200,34 @@
     text-align: center;
     font-weight: 600;
   }
+  .row {
+    display: flex;
+    gap: 6px;
+  }
+  .gutter,
+  .faces {
+    width: 22px;
+    flex: none;
+  }
+  .faces,
+  .tracks {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .face {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    overflow: hidden;
+  }
+  .face img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
   .scale {
+    flex: 1;
     position: relative;
     height: 14px;
     font-size: 10px;
@@ -181,20 +238,9 @@
     position: absolute;
     transform: translateX(-50%);
   }
-  .lane {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .name {
-    font-size: 12px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   .track {
     position: relative;
-    height: 16px;
+    height: 22px;
     background: #f2f2f2;
     border-radius: 3px;
     overflow: hidden;
@@ -213,15 +259,13 @@
     background: #666;
     opacity: 0.35;
   }
-  .lanes {
+  .tracks {
+    flex: 1;
     position: relative;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
     touch-action: none;
     user-select: none;
   }
-  .lanes.can {
+  .tracks.can {
     cursor: pointer;
   }
   .marker {

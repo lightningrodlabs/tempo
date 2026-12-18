@@ -50,6 +50,7 @@ export function directoryOf(profilesClient: ProfilesClient, online?: () => Statu
     online,
     members: () => profilesClient.getAgentsWithProfile(),
     nickname: async (agent) => (await profilesClient.getAgentProfile(agent))?.entry.nickname,
+    avatar: async (agent) => (await profilesClient.getAgentProfile(agent))?.entry.fields?.avatar || undefined,
   };
 }
 
