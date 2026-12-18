@@ -783,3 +783,22 @@ describe('GroupStore sync', () => {
     expect(get(g.items).size).toBe(2);
   });
 });
+
+describe('GroupStore writes of any kind', () => {
+  it('createOther writes the kind with the rule Creator, links the buckets and signals', async () => {
+    const { fake, g } = store();
+    const item = await g.createOther('block', '{"v":1}', ['block.2026-12']);
+    expect(fake.created[0]).toMatchObject({ kind: 'block', edit: 'Creator', people: [], content: '{"v":1}', buckets: ['block.2026-12'] });
+    expect(fake.notified[0].signal.type).toBe('Changed');
+    expect(get(g.items).size).toBe(1);
+    expect(item.record.kind).toBe('block');
+  });
+
+  it('updateOther points at the latest revision and adds the buckets', async () => {
+    const { fake, g } = store();
+    const item = await g.createOther('busy', '{"v":1}', ['busy.2026-12']);
+    await g.updateOther(item, '{"v":1,"a":1}', ['busy.2027-01']);
+    expect(fake.updated[0]).toMatchObject({ root: item.root, previous: item.latest, content: '{"v":1,"a":1}', add_buckets: ['busy.2027-01'] });
+    expect(fake.notified.length).toBe(2);
+  });
+});

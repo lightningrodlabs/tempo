@@ -292,6 +292,30 @@ export class GroupStore {
     return updated;
   }
 
+  /** Creates a record of `kind` with the rule Creator and no people. */
+  async createOther(kind: string, content: string, buckets: string[]): Promise<Item> {
+    const item = await this.client.createRecord({ kind, edit: 'Creator', people: [], content, buckets, related_to: [] });
+    this.wrote(item);
+    this.merge([item]);
+    await this.tell(item);
+    return item;
+  }
+
+  /** Updates a record of any kind. */
+  async updateOther(item: Item, content: string, addBuckets: string[]): Promise<Item> {
+    const updated = await this.client.updateRecord({
+      root: item.root,
+      previous: item.latest,
+      people: item.record.people,
+      content,
+      add_buckets: addBuckets,
+    });
+    this.wrote(updated);
+    this.merge([updated]);
+    await this.tell(updated);
+    return updated;
+  }
+
   async deleteEvent(item: Item): Promise<void> {
     await this.client.deleteRecord(item.latest);
     const gone = { ...item, deleted: true };
