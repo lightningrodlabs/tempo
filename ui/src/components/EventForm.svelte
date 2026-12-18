@@ -65,7 +65,10 @@
     finding = true;
     if (!everyone) return;
     try {
-      members = await group.directory.members();
+      const g = group;
+      const list = await g.directory.members();
+      // A group change while loading keeps the new group's (empty) list.
+      if (g === group && finding) members = list;
     } catch (e) {
       console.warn('[Tempo] could not load members', e);
     }
@@ -82,6 +85,8 @@
   $: if (group !== peopleGroup) {
     peopleGroup = group;
     people = [];
+    finding = false;
+    members = [];
   }
 
   $: items = group.items;
