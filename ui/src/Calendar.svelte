@@ -29,6 +29,7 @@
   import type { Scope } from './event/scope';
   import { needsScope, saveChange, type Change } from './store/save';
   import type { EventContent } from './event/model';
+  import { snapResize, startHandle, type StartHandleOptions } from './event/start-handle';
 
   export let calendar: CalendarStore;
 
@@ -68,6 +69,30 @@
     return { kind: 'update', item: ci.item, series: ci.series, occurrence: ci.occurrence, event: moved, edit: ci.item.record.edit, people: ci.item.record.people };
   }
 
+  /** Saves a drag, or waits for a scope when it moves one occurrence of a repeating event. */
+  function saveMove(ci: CalendarItem, moved: EventContent) {
+    const change = moveOf(ci, moved);
+    if (needsScope(change)) {
+      pendingMove = { ci, moved };
+      return;
+    }
+    saveChange(calendar.group(ci.groupId)!, change).catch(putBack);
+  }
+
+  /** The start handle of all-day events: the last day it keeps, and the move it makes. */
+  const startOptions: StartHandleOptions = {
+    lastDay(id) {
+      const ci = byId.get(id);
+      return ci?.event.allDay ? Temporal.PlainDate.from(ci.event.end).subtract({ days: 1 }).toString() : undefined;
+    },
+    move(id, start) {
+      const ci = byId.get(id);
+      if (!ci) return;
+      const last = Temporal.PlainDate.from(ci.event.end).subtract({ days: 1 });
+      saveMove(ci, fromScheduleX(ci.event, { start: Temporal.PlainDate.from(start), end: last }));
+    },
+  };
+
   function moveWithScope(e: CustomEvent<Scope>) {
     const { ci, moved } = pendingMove!;
     pendingMove = undefined;
@@ -92,8 +117,9 @@
         const sx = toScheduleX(ci, tz) as any;
         const group = calendar.group(ci.groupId)!;
         const options: Record<string, unknown> = {};
-        if (ci.item.provisional || !mayEdit(ci.item.record, group.client.myPubKey)) Object.assign(options, { disableDND: true, disableResize: true });
         const classes: string[] = [];
+        if (ci.item.provisional || !mayEdit(ci.item.record, group.client.myPubKey)) Object.assign(options, { disableDND: true, disableResize: true });
+        else classes.push('tempo-resizable');
         if (ci.myStatus === 'declined') classes.push('tempo-declined');
         if (ci.myStatus === 'maybe') classes.push('tempo-maybe');
         // An invitation the viewer has not answered yet.
@@ -155,14 +181,7 @@
         },
         onEventUpdate(updated) {
           const ci = byId.get(String(updated.id));
-          if (!ci) return;
-          const moved = fromScheduleX(ci.event, { start: updated.start, end: updated.end });
-          const change = moveOf(ci, moved);
-          if (needsScope(change)) {
-            pendingMove = { ci, moved };
-            return;
-          }
-          saveChange(calendar.group(ci.groupId)!, change).catch(putBack);
+          if (ci) saveMove(ci, fromScheduleX(ci.event, { start: updated.start, end: updated.end }));
         },
         onEventClick(clicked) {
           const ci = byId.get(String(clicked.id));
@@ -188,7 +207,7 @@
     },
     [
       createDragAndDropPlugin(15),
-      createResizePlugin(15),
+      snapResize(createResizePlugin(15), () => wrapper),
       eventsService,
       // Open the day views with the current-time line at the top.
       scroller,
@@ -225,6 +244,7 @@
   /** The last pointer press in the calendar, for the dialog to grow out of. */
   let pressed: { target: EventTarget | null; x: number; y: number } | undefined;
   let newButton: HTMLElement | undefined;
+  let wrapper: HTMLElement | undefined;
   const onPointerDown = (e: PointerEvent) => (pressed = { target: e.target, x: e.clientX, y: e.clientY });
 
   /** The clicked event, else a small rect at the pointer. */
@@ -249,7 +269,7 @@
 </div>
 
 <!-- svelte-ignore a11y-no-static-element-interactions -->
-<div class="sx-wrapper" on:pointerdown|capture={onPointerDown}>
+<div class="sx-wrapper" bind:this={wrapper} use:startHandle={startOptions} on:pointerdown|capture={onPointerDown}>
   <ScheduleXCalendar {calendarApp} />
 </div>
 
@@ -283,6 +303,18 @@
     width: 10px;
     height: 10px;
     border-radius: 50%;
+  }
+  /* The start handle of an event, the same size as the Schedule-X end handle. */
+  :global(.sx__date-grid-event.tempo-resizable:not(.sx__date-grid-event--overflow-left))::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    height: 100%;
+    width: clamp(10px, 15px, 50%);
+    cursor: ew-resize;
+    z-index: 1;
+    touch-action: none;
   }
   :global(.sx__event.tempo-declined) {
     opacity: 0.5;
