@@ -288,6 +288,43 @@ A timed event keeps wall time plus a zone, so a weekly 10:00 meeting stays at
 10:00 in its zone across daylight saving changes. The UI shows each event in
 the viewer's zone. An all-day event is a date and does not shift.
 
+### Event dialog
+
+One dialog shows and changes an event. Its fields are in the order of how
+often people change them. (Added after phase 2b.)
+
+- The dialog has no header. The title field is the first and largest line,
+  and a close button is in the corner. The dialog is 52rem wide, and its
+  panel radius is 20px, the same as Moss dialogs.
+- Two columns. The left column holds the time, the location, the
+  description and the tags. The right column holds "Your answer", for an
+  invited person, and the people. Below a width of 40rem the columns stack.
+- Thin rules separate four groups: when, details, people and "More".
+- "More" is closed by default. It holds the time zone, the reminders and
+  "Who can change this".
+- A new event takes the viewer's time zone. Nobody has to set it. If the
+  zone of an event differs from the viewer's zone, a line under the time
+  shows the same time in the viewer's zone.
+- Tags show as chips. Enter or a comma adds a tag, and the cross on a chip
+  removes it.
+- One people list replaces the "everyone" switch, the member select and the
+  outside-people text box. Each row is a person with a status. The
+  organizer is first. In a form, each row has a cross that removes the
+  person. An "Add people" field at the end searches the members. Its first
+  choice is "Everyone in the group". Text that matches no member adds an
+  outside person. When everyone is invited, the list is one row with a count
+  for each status, and a click opens the full list.
+- A person who cannot change the event sees the same layout as text, not as
+  disabled fields.
+- The dialog grows out of the clicked event or time slot and shrinks back
+  into it on close. With reduced motion set, it shows and hides without
+  motion.
+- The dialog has two parts. The event view shows an event from a group
+  store, an item and an occurrence. The event form changes or creates one.
+  A save goes through one module that handles the scope of a repeating
+  event, a change of edit rule and a record that changed meanwhile. A drag
+  or a resize in the calendar uses the same module.
+
 ### Merged view and single group view
 
 - Applet main view: the calendar of one group.
@@ -385,7 +422,7 @@ Each phase gets its own implementation plan.
 - The libraries for RRULE expansion and for iCalendar files.
 - Whether Schedule-X plugins cover drag, resize and repeat display, or the
   UI must do part of it.
-- The layout of the event card, the find-a-time screen and the settings.
+- The layout of the find-a-time screen and the settings.
 - The exact form of `busy.source`.
 - Whether to move the UI from Svelte 4 to Svelte 5. If nothing blocks,
   stay on Svelte 4.
