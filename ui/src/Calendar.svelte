@@ -29,6 +29,10 @@
   import type { Scope } from './event/scope';
   import { needsScope, saveChange, type Change } from './store/save';
   import type { EventContent } from './event/model';
+  import type { TimeBox } from './busy/view';
+  import { backgroundEvents, boxEvent } from './busy/draw';
+  import VisibilityBar from './components/VisibilityBar.svelte';
+  import { derived } from 'svelte/store';
   import { snapResize, startHandle, type StartHandleOptions } from './event/start-handle';
 
   export let calendar: CalendarStore;
@@ -39,7 +43,7 @@
   let draft: EditorDraft | undefined;
 
   // colorName becomes a CSS variable name, so it uses letters only.
-  const calendars = Object.fromEntries(
+  const calendars: Record<string, any> = Object.fromEntries(
     calendar.groups.map((g, i) => [
       g.meta.id,
       {
@@ -50,6 +54,13 @@
       },
     ]),
   );
+
+  calendars.busy = {
+    colorName: 'busy',
+    label: 'Busy',
+    lightColors: { main: '#8a8f98', container: '#8a8f9833', onContainer: '#1a1a1a' },
+    darkColors: { main: '#8a8f98', container: '#8a8f9866', onContainer: '#ffffff' },
+  };
 
   function report(e: unknown) {
     console.error('[Tempo]', e);
@@ -107,13 +118,18 @@
   let shown: CalendarItem[] = [];
   let ended = new Set<string>();
 
+  let boxList: TimeBox[] = [];
+  let nameMap = new Map<string, string>();
+
   function show(items: CalendarItem[]) {
     shown = items;
     const now = Temporal.Now.instant();
     ended = endedIds(items, now, tz);
     byId = new Map(items.map((ci) => [idOf(ci.groupId, ci.item.root, ci.occurrence), ci]));
-    eventsService.set(
-      items.map((ci) => {
+    const boxEvents = boxList.map((b) => boxEvent(b, nameMap, tz));
+    eventsService.set([
+      ...boxEvents,
+      ...items.map((ci) => {
         const sx = toScheduleX(ci, tz) as any;
         const group = calendar.group(ci.groupId)!;
         const options: Record<string, unknown> = {};
@@ -129,7 +145,7 @@
         if (Object.keys(options).length) sx._options = options;
         return sx;
       }),
-    );
+    ]);
   }
 
   /** Now, as HH:mm, so the first scroll puts the current-time line at the top. */
@@ -215,7 +231,14 @@
     ],
   );
 
-  const unsubscribe = calendar.events.subscribe(show);
+  const unsubscribe = derived([calendar.events, calendar.boxes, calendar.names], (v) => v).subscribe(([items, boxes, names]) => {
+    boxList = boxes;
+    nameMap = names;
+    show(items);
+  });
+  const unsubscribeBands = derived([calendar.bands, calendar.outside], (v) => v).subscribe(([bands, outside]) => {
+    eventsService.setBackgroundEvents(backgroundEvents(bands, outside, tz) as any);
+  });
   // Each minute, redraw only if an event has ended, so it dims.
   const redraw = setInterval(() => {
     if (!sameSet(ended, endedIds(shown, Temporal.Now.instant(), tz))) show(shown);
@@ -223,6 +246,7 @@
   const stopWatch = calendar.watch();
   onDestroy(() => {
     unsubscribe();
+    unsubscribeBands();
     clearInterval(redraw);
     resize?.disconnect();
     stopWatch();
@@ -259,13 +283,7 @@
 
 <div class="toolbar">
   <sl-button bind:this={newButton} size="small" variant="primary" on:click={newEventNow}>New event</sl-button>
-  {#if calendar.groups.length > 1}
-    <div class="legend">
-      {#each calendar.groups as g}
-        <span class="chip"><span class="dot" style="background:{g.meta.color}"></span>{g.meta.name}</span>
-      {/each}
-    </div>
-  {/if}
+  <VisibilityBar {calendar} />
 </div>
 
 <!-- svelte-ignore a11y-no-static-element-interactions -->
@@ -288,21 +306,13 @@
     gap: 16px;
     padding-bottom: 8px;
   }
-  .legend {
-    display: flex;
-    gap: 12px;
-    flex-wrap: wrap;
+  :global(.sx__event.tempo-busy) {
+    opacity: 0.85;
+    cursor: default;
   }
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 13px;
-  }
-  .dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
+  :global(.sx__event.tempo-soft) {
+    opacity: 0.5;
+    border: 1px dashed currentColor;
   }
   /* The start handle of an event, the same size as the Schedule-X end handle. */
   :global(.sx__date-grid-event.tempo-resizable:not(.sx__date-grid-event--overflow-left))::before {
