@@ -4,7 +4,7 @@ import type { EventContent } from '../event/model';
 import { occurrences } from '../event/repeat';
 import type { Item } from '../tempo/client';
 import type { Hidden } from '../settings';
-import { levelOf, parseBlock, parseBusy, timeOf, WORKING_HOURS, type Level, type TimeFields } from './model';
+import { levelOf, parseBlock, parseBusy, timeOf, WORKING_HOURS, type BlockContent, type Level, type TimeFields } from './model';
 
 /** One occurrence of a block or a busy record, as the calendar draws it. */
 export interface TimeBox { groupId: string; item: Item; occurrence: string; time: EventContent; level: Level; label?: string }
@@ -28,6 +28,13 @@ function timedOf(items: Iterable<Item>, me: AgentPubKey): Timed[] {
     }
   }
   return out;
+}
+
+/** The viewer's live blocks that decode, with their items. */
+export function ownBlocks(items: Iterable<Item>, me: AgentPubKey): { item: Item; block: BlockContent }[] {
+  return timedOf(items, me)
+    .filter((t) => t.mine && !t.copy)
+    .map((t) => ({ item: t.item, block: t.content as BlockContent }));
 }
 
 function boxesOf(groupId: string, list: Timed[], range: Range, label: (t: Timed) => string | undefined): TimeBox[] {

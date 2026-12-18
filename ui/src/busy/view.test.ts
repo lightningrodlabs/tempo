@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Temporal } from 'temporal-polyfill';
 import { encodeHashToBase64 } from '@holochain/client';
 import { makeItem } from '../store/fake';
-import { othersBoxes, outsideHours, ownBands, visible, type Range } from './view';
+import { othersBoxes, ownBlocks, outsideHours, ownBands, visible, type Range } from './view';
 
 const me = new Uint8Array(39).fill(1);
 const time = { start: '2027-03-01T10:00', end: '2027-03-01T11:00', tz: 'UTC' };
@@ -129,5 +129,18 @@ describe('visible', () => {
     const out = visible(list, { groups: ['g2'], people: [encodeHashToBase64(b.record.creator)] });
     expect(out).toEqual([list[0]]);
     expect(visible(list, { groups: [], people: [] })).toBe(list);
+  });
+});
+
+describe('ownBlocks', () => {
+  it('keeps the live decoded blocks of the viewer', () => {
+    const ok = rec('block', 2, { level: 'absolute', category: 'Gym', ...time }, me);
+    const deleted = { ...rec('block', 3, { level: 'absolute', category: 'x', ...time }, me), deleted: true };
+    const other = rec('block', 4, { level: 'absolute', category: 'x', ...time }, new Uint8Array(39).fill(9));
+    const broken = rec('block', 5, { level: 'absolute' }, me);
+    const busy = rec('busy', 6, { level: 'absolute', source: 's', ...time }, me);
+    const out = ownBlocks([ok, deleted, other, broken, busy], me);
+    expect(out.map((o) => o.item)).toEqual([ok]);
+    expect(out[0].block.category).toBe('Gym');
   });
 });

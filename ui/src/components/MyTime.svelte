@@ -13,7 +13,8 @@
   import type { Item } from '../tempo/client';
   import { newEvent } from '../event/draft';
   import { whenText, yourTime } from '../event/time';
-  import { parseBlock, newBlock, WORKING_HOURS, levelOf, type BlockContent } from '../busy/model';
+  import { newBlock, WORKING_HOURS, levelOf, type BlockContent } from '../busy/model';
+  import { ownBlocks } from '../busy/view';
   import { eventFrom, saveBlock } from '../busy/save';
   import { hoursFrom, planHours, validHours, type Stored, type WeekHours } from '../busy/hours';
 
@@ -29,17 +30,10 @@
 
   interface Mine { groupId: string; groupName: string; item: Item; block: BlockContent }
 
-  const mine = derived(
-    groups.map((g) => g.items),
-    (maps) =>
-      maps.flatMap((m, i) =>
-        [...m.values()]
-          .filter((item) => !item.deleted && item.record.kind === 'block' && encodeHashToBase64(item.record.creator) === encodeHashToBase64(groups[i].client.myPubKey))
-          .flatMap((item) => {
-            const block = parseBlock(item.record.content);
-            return block ? [{ groupId: groups[i].meta.id, groupName: groups[i].meta.name, item, block }] : [];
-          }),
-      ),
+  const mine = derived(groups.map((g) => g.items), (maps) =>
+    maps.flatMap((m, i) =>
+      ownBlocks(m.values(), groups[i].client.myPubKey).map((o) => ({ groupId: groups[i].meta.id, groupName: groups[i].meta.name, ...o })),
+    ),
   );
 
   $: stored = $mine.filter((m) => m.groupId === homeId && m.block.category === WORKING_HOURS).map((m): Stored => ({ item: m.item, block: m.block }));
