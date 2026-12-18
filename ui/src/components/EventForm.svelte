@@ -24,6 +24,8 @@
   import PeopleList from './PeopleList.svelte';
   import ScopeDialog from './ScopeDialog.svelte';
   import DialogLayout from './DialogLayout.svelte';
+  import FindTime from './FindTime.svelte';
+  import { findPeople, pickTime, type Slot } from '../find/free';
 
   export let group: GroupStore;
   export let draft: Exclude<EditorDraft, { mode: 'block' }>;
@@ -49,6 +51,31 @@
   let error = '';
   /** The revision the form opened, so a save can tell if someone changed the record since. */
   const opened = draft.mode === 'edit' ? draft.item.latest : undefined;
+
+  /** Whether the right column shows "Find a time" instead of the people. */
+  let finding = false;
+  /** The members of the group, for the lanes of an event with everyone. */
+  let members: AgentPubKey[] = [];
+  /** The root of the edited event, so it does not count against itself. */
+  const skipRoot = draft.mode === 'edit' ? encodeHashToBase64(draft.item.root) : undefined;
+  $: if (event.allDay) finding = false;
+  $: lanePeople = findPeople(group.client.myPubKey, people, everyone, members);
+
+  async function openFind() {
+    finding = true;
+    if (!everyone) return;
+    try {
+      members = await group.directory.members();
+    } catch (e) {
+      console.warn('[Tempo] could not load members', e);
+    }
+  }
+
+  /** Sets the event to the slot's time, as wall times in the event's own zone. */
+  function pick(e: CustomEvent<Slot>) {
+    event = { ...event, ...pickTime(e.detail, event.tz!) };
+    finding = false;
+  }
 
   /** The group the people were chosen in. A new event moved to another group starts with no people. */
   let peopleGroup = group;
@@ -171,8 +198,16 @@
     {#if draft.mode === 'edit' && item}
       <AnswerBar {group} {item} occurrence={repeating ? draft.occurrence : undefined} disabled={provisional} />
     {/if}
-    <PeopleList {group} {item} occurrence={repeating && draft.mode === 'edit' ? draft.occurrence : undefined}
-      bind:people bind:everyone bind:external editable />
+    {#if finding}
+      <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
+      <sl-button size="small" on:click={() => (finding = false)}>Back to people</sl-button>
+      <FindTime {group} people={lanePeople} {event} {viewerTz} {skipRoot} on:pick={pick} />
+    {:else}
+      <PeopleList {group} {item} occurrence={repeating && draft.mode === 'edit' ? draft.occurrence : undefined}
+        bind:people bind:everyone bind:external editable />
+      <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
+      <sl-button size="small" disabled={!!event.allDay} on:click={openFind}>Find a time</sl-button>
+    {/if}
   </svelte:fragment>
   <svelte:fragment slot="more">
     {#if !event.allDay}
