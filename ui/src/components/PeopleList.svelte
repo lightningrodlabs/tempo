@@ -1,3 +1,8 @@
+<script context="module" lang="ts">
+  /** The number of lists made, for unique option ids. */
+  let instances = 0;
+</script>
+
 <script lang="ts">
   import { decodeHashFromBase64, encodeHashToBase64, type AgentPubKey } from '@holochain/client';
   import '@shoelace-style/shoelace/dist/components/input/input.js';
@@ -5,7 +10,7 @@
   import type { GroupStore } from '../store/group-store';
   import type { Item } from '../tempo/client';
   import { rootsOf, statusOf, type Status } from '../event/response';
-  import { addChoices, countsText, peopleRows, type Choice, type Outside, type Person, type Row } from '../event/people';
+  import { addChoices, everyoneSummary, peopleRows, type Choice, type Outside, type Person, type Row } from '../event/people';
 
   export let group: GroupStore;
   /** The event, once it exists. Without it no answers are shown. */
@@ -28,6 +33,8 @@
   let members: Person[] = [];
   /** Names of participants who are not members now, such as an organizer who left. */
   let others: Person[] = [];
+  /** Whether `members` holds the group's members yet. */
+  let loaded = false;
 
   async function named(g: GroupStore, agents: AgentPubKey[]): Promise<Person[]> {
     return Promise.all(agents.map(async (a) => ({ key: encodeHashToBase64(a), name: (await g.directory.nickname(a)) ?? 'Unknown' })));
@@ -36,7 +43,10 @@
   async function load(g: GroupStore) {
     try {
       const list = (await named(g, await g.directory.members())).sort((a, b) => a.name.localeCompare(b.name));
-      if (g === group) members = list;
+      if (g === group) {
+        members = list;
+        loaded = true;
+      }
     } catch (e) {
       console.warn('[Tempo] could not load members', e);
     }
@@ -55,7 +65,7 @@
       console.warn('[Tempo] could not load names', e);
     }
   }
-  $: loadOthers(group, [organizer, ...people.map((p) => encodeHashToBase64(p))], members);
+  $: if (loaded) loadOthers(group, [organizer, ...people.map((p) => encodeHashToBase64(p))], members);
 
   /** The answers to the series this one was split from count too. */
   $: roots = item ? rootsOf(item) : [];
@@ -75,7 +85,9 @@
     ? (key: string) => statusOf(responses, roots, decodeHashFromBase64(key), occurrence)
     : undefined;
 
-  $: keys = everyone ? members.map((m) => m.key) : people.map((p) => encodeHashToBase64(p));
+  $: chosenKeys = people.map((p) => encodeHashToBase64(p));
+  /** With everyone invited, the members and anyone else already chosen. */
+  $: keys = everyone ? [...new Set([...members.map((m) => m.key), ...chosenKeys])] : chosenKeys;
   $: rows = withEveryone(
     peopleRows({
       organizer, me, people: keys, external, members: [...members, ...others], editable,
@@ -89,12 +101,8 @@
   }
   $: memberRows = rows.filter((r) => r.kind === 'member');
   $: outsideRows = rows.filter((r) => r.kind === 'outside');
-  $: counts = item ? countsText(memberRows.filter((r) => r.kind === 'member' && r.status !== 'organizer').map(statusOfRow)) : '';
+  $: summary = everyoneSummary(memberRows);
   let expanded = false;
-
-  function statusOfRow(r: Row): Status | undefined {
-    return r.kind === 'member' && r.status !== 'organizer' ? r.status : undefined;
-  }
 
   function statusText(r: Row): string {
     if (r.kind === 'outside') return 'Outside';
@@ -122,6 +130,9 @@
   let query = '';
   let open = false;
   let active = -1;
+  /** A prefix for the ids of the options, unique to this list. */
+  const idBase = `people-choice-${++instances}`;
+  $: activeId = showList && active >= 0 ? `${idBase}-${active}` : undefined;
   $: choices = addChoices(query, members, [organizer, ...keys], everyone);
   $: if (active >= choices.length) active = -1;
   $: showList = open && choices.length > 0;
@@ -146,6 +157,20 @@
     query = (e.target as HTMLInputElement).value;
     active = -1;
     open = true;
+  }
+
+  /**
+   * Points the input at the active option. Set from script, as svelte asks for a tabindex on an
+   * element with aria-activedescendant, and the Shoelace input is focusable already.
+   */
+  function activeOption(node: Element, id: string | undefined) {
+    const set = (v: string | undefined) => {
+      if (v) node.setAttribute('aria-activedescendant', v);
+      else node.removeAttribute('aria-activedescendant');
+      node.setAttribute('aria-controls', `${idBase}-list`);
+    };
+    set(id);
+    return { update: set };
   }
 
   /** The list keys. Attached from script, as a Shoelace input has no role for a keydown in markup. */
@@ -195,9 +220,9 @@
     {#if everyone}
       <li>
         <button type="button" class="summary" aria-expanded={expanded} on:click={() => (expanded = !expanded)}>
-          Everyone in the group ({members.length})
+          Everyone in the group ({summary.n})
         </button>
-        <span class="status">{counts}</span>
+        <span class="status">{item ? summary.counts : ''}</span>
         {#if editable}
           <button type="button" class="remove" aria-label="Remove everyone in the group" on:click={() => (everyone = false)}>✕</button>
         {/if}
@@ -231,11 +256,11 @@
   {#if editable}
     <div class="add">
       <sl-input bind:this={input} size="small" placeholder="Add people…" value={query} on:sl-input={onInput}
-        on:sl-focus={() => (open = true)} on:sl-blur={() => (open = false)} use:listKeys></sl-input>
+        on:sl-focus={() => (open = true)} on:sl-blur={() => (open = false)} use:listKeys use:activeOption={activeId}></sl-input>
       {#if showList}
-        <ul class="choices" role="listbox" aria-label="Add people">
+        <ul class="choices" id="{idBase}-list" role="listbox" aria-label="Add people">
           {#each choices as c, i}
-            <li role="option" aria-selected={i === active} class:active={i === active} tabindex="-1"
+            <li id="{idBase}-{i}" role="option" aria-selected={i === active} class:active={i === active} tabindex="-1"
               on:mousedown|preventDefault={() => pick(c)}>{choiceText(c)}</li>
           {/each}
         </ul>

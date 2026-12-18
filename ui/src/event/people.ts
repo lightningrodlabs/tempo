@@ -65,3 +65,12 @@ export function countsText(statuses: (Status | undefined)[]): string {
   ];
   return parts.filter(([n]) => n > 0).map(([n, label]) => `${n} ${label}`).join(' · ');
 }
+
+/** The summary of everyone invited: the invitees without the organizer, and their answer counts. */
+export function everyoneSummary(rows: Row[]): { n: number; counts: string } {
+  const statuses: (Status | undefined)[] = [];
+  for (const r of rows) {
+    if (r.kind === 'member' && r.status !== 'organizer') statuses.push(r.status);
+  }
+  return { n: statuses.length, counts: countsText(statuses) };
+}

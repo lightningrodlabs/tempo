@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addChoices, countsText, peopleRows, type Person } from './people';
+import { addChoices, countsText, everyoneSummary, peopleRows, type Person } from './people';
 
 const anna: Person = { key: 'kA', name: 'Anna' };
 const bob: Person = { key: 'kB', name: 'Bob' };
@@ -60,5 +60,23 @@ describe('countsText', () => {
   it('countsText leaves out zeros', () => {
     expect(countsText([undefined, undefined])).toBe('2 no answer');
     expect(countsText(['accepted', 'declined', undefined])).toBe('1 yes · 1 no · 1 no answer');
+  });
+});
+
+describe('everyoneSummary', () => {
+  it('counts the invitees without the organizer', () => {
+    const rows = peopleRows({
+      organizer: 'kO', me: 'kO', people: ['kO', 'kA', 'kB'], external: [], members: [anna, bob, org], editable: false,
+      statusOf: () => undefined,
+    });
+    expect(everyoneSummary(rows)).toEqual({ n: 2, counts: '2 no answer' });
+  });
+
+  it('n is the sum of the answer counts', () => {
+    const rows = peopleRows({
+      organizer: 'kO', me: 'kO', people: ['kA', 'kB'], external: [], members: [anna, bob, org], editable: false,
+      statusOf: (k) => (k === 'kA' ? 'accepted' : undefined),
+    });
+    expect(everyoneSummary(rows)).toEqual({ n: 2, counts: '1 yes · 1 no answer' });
   });
 });
