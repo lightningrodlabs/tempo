@@ -41,6 +41,23 @@ describe('addChoices', () => {
     expect(addChoices('', [anna], [], false)[0]).toEqual({ kind: 'everyone' });
   });
 
+  it('a typed name puts the member before the everyone choice, which only a prefix of "everyone" offers', () => {
+    const eve: Person = { key: 'kE', name: 'Eve' };
+    const robert: Person = { key: 'kR', name: 'Robert' };
+    expect(addChoices('eve', [eve, robert], [], false).slice(0, 2)).toEqual([
+      { kind: 'member', key: 'kE', name: 'Eve' },
+      { kind: 'everyone' },
+    ]);
+    expect(addChoices('ro', [eve, robert], [], false)).toEqual([
+      { kind: 'member', key: 'kR', name: 'Robert' },
+      { kind: 'outside', name: 'ro', contact: '' },
+    ]);
+    expect(addChoices('', [eve, robert], [], false)[0]).toEqual({ kind: 'everyone' });
+    for (const q of ['the', 'on', 'group']) {
+      expect(addChoices(q, [eve], [], false)).not.toContainEqual({ kind: 'everyone' });
+    }
+  });
+
   it('with everyone invited only an outside person is offered', () => {
     expect(addChoices('Ann <ann@example.com>', [anna], [], true)).toEqual([
       { kind: 'outside', name: 'Ann', contact: 'ann@example.com' },

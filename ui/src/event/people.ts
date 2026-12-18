@@ -40,12 +40,13 @@ export function addChoices(query: string, members: Person[], chosen: string[], e
   const q = query.trim().toLowerCase();
   const out: Choice[] = [];
   if (!everyone) {
-    if (EVERYONE.includes(q)) out.push({ kind: 'everyone' });
+    if (q === '') out.push({ kind: 'everyone' });
     const found = members
       .filter((m) => !chosen.includes(m.key) && m.name.toLowerCase().includes(q))
       .sort((a, b) => a.name.localeCompare(b.name))
       .slice(0, MAX_MEMBERS);
     out.push(...found.map((m): Choice => ({ kind: 'member', key: m.key, name: m.name })));
+    if (q !== '' && EVERYONE.startsWith(q)) out.push({ kind: 'everyone' });
   }
   if (q && !members.some((m) => m.name.toLowerCase() === q)) {
     const outside = externalFrom(query.replace(/\n/g, ' '))[0];

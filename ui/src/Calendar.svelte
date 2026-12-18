@@ -229,9 +229,11 @@
 
   /** The clicked event, else a small rect at the pointer. */
   function originRect(): DOMRect | undefined {
-    if (!pressed) return undefined;
-    const el = pressed.target instanceof Element ? pressed.target.closest('.sx__event') : null;
-    return el ? el.getBoundingClientRect() : new DOMRect(pressed.x - 1, pressed.y - 1, 2, 2);
+    const p = pressed;
+    pressed = undefined;
+    if (!p) return undefined;
+    const el = p.target instanceof Element ? p.target.closest('.sx__event') : null;
+    return el ? el.getBoundingClientRect() : new DOMRect(p.x - 1, p.y - 1, 2, 2);
   }
 </script>
 

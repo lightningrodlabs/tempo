@@ -28,6 +28,7 @@ export interface PlanInput {
 const DEFAULT_REMINDERS = [10];
 /** How far ahead an invitation looks for a coming occurrence of a repeating event. */
 const HORIZON = { hours: 24 * 400 };
+
 /** For example "Mon 4 Jan 11:00", or "Mon 4 Jan" for an all-day event. */
 function when(e: EventContent, tz: string): string {
   if (e.allDay) return dayLabel(Temporal.PlainDate.from(e.start));

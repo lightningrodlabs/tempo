@@ -5,6 +5,11 @@ import { mayEdit, type Item } from '../tempo/client';
  * Whether the event dialog shows the form: for a new event, or an event the viewer may change that is
  * not still arriving. Once the form shows, it stays, so a change by a peer does not lose what was typed.
  */
+/** Whether a request to close is refused: the form closes only by its buttons, not by a click beside it or Escape. */
+export function blocksClose(formShown: boolean, source: string): boolean {
+  return formShown && (source === 'overlay' || source === 'keyboard');
+}
+
 export function showsForm(shown: boolean, item: Item | undefined, me: AgentPubKey): boolean {
   if (shown || !item) return true;
   return !item.provisional && mayEdit(item.record, me);

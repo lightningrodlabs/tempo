@@ -38,7 +38,7 @@ describe('saveChange', () => {
     const c: Change = { kind: 'update', item, series: daily('Standup'), occurrence: '2026-12-17T10:00',
       event: daily('Changed'), edit: 'Anyone', people: [] };
     expect(needsScope(c)).toBe(true);
-    await expect(saveChange(g, c)).rejects.toThrow();
+    await expect(saveChange(g, c)).rejects.toThrow('Choose which events to change');
     expect(fake.created.length + fake.updated.length + fake.deleted.length).toBe(0);
   });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { showsForm } from './dialog-mode';
+import { blocksClose, showsForm } from './dialog-mode';
 import { makeItem } from '../store/fake';
 import type { Item } from '../tempo/client';
 
@@ -25,5 +25,15 @@ describe('showsForm', () => {
   it('keeps the form open when the event becomes provisional or loses the edit right', () => {
     expect(showsForm(true, theirs('Anyone', true), me)).toBe(true);
     expect(showsForm(true, theirs('Creator'), me)).toBe(true);
+  });
+});
+
+describe('blocksClose', () => {
+  it('the form refuses a close by the overlay or Escape, the view and the buttons do not', () => {
+    expect(blocksClose(true, 'overlay')).toBe(true);
+    expect(blocksClose(true, 'keyboard')).toBe(true);
+    expect(blocksClose(true, 'close-button')).toBe(false);
+    expect(blocksClose(false, 'keyboard')).toBe(false);
+    expect(blocksClose(false, 'overlay')).toBe(false);
   });
 });

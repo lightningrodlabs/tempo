@@ -19,7 +19,7 @@
   import type { CalendarStore } from '../store/calendar-store';
   import { currentItem } from '../store/group-store';
   import { LAST_GROUP, single } from '../store/save';
-  import { showsForm } from '../event/dialog-mode';
+  import { blocksClose, showsForm } from '../event/dialog-mode';
   import { duplicateOf } from '../event/draft';
   import { isRepeating } from '../event/repeat';
   import { formFromRule, ruleForSave } from '../event/repeat-form';
@@ -55,8 +55,8 @@
 
   /** The panel grows out of the clicked event and shrinks back into it. Shoelace sets the duration to 0 for reduced motion. */
   function animateFrom(origin: DOMRect) {
-    const rendered = dialog.shadowRoot?.querySelector('[part~="panel"]')?.getBoundingClientRect().width;
-    const width = rendered || Math.min(52 * 16, window.innerWidth - 2 * 16);
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const width = Math.min(52 * rem, window.innerWidth - 3 * rem);
     const frames = morphFrames(origin, { x: window.innerWidth / 2, y: window.innerHeight / 2 }, width);
     setAnimation(dialog, 'dialog.show', { keyframes: frames, options: OPTIONS });
     setAnimation(dialog, 'dialog.hide', { keyframes: [...frames].reverse(), options: OPTIONS });
@@ -85,7 +85,7 @@
 
   /** The form closes only by its buttons, so a click beside it does not lose the changes. */
   function onRequestClose(e: CustomEvent<{ source: string }>) {
-    if (e.target === dialog && e.detail.source === 'overlay' && formShown) e.preventDefault();
+    if (e.target === dialog && blocksClose(formShown, e.detail.source)) e.preventDefault();
   }
 
   /** A new event starts with the title. */
