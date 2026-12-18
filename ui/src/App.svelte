@@ -22,6 +22,8 @@
   import { clearDefaultProfile } from './defaultProfile';
   import { Notifier } from './notify/notifier';
   import { SentLog } from './notify/sent';
+  import { Settings } from './settings';
+  import { BusySync } from './busy/sync';
   import { clientContext, cloneManagerStoreContext, storeContext } from './contexts';
 
   let client: AppClient | undefined = undefined;
@@ -37,7 +39,12 @@
   /** The last peer status Moss reported. */
   let peerStatus: Statuses | undefined;
   let stopPresence: (() => void) | undefined;
+  /** The device settings. Task 5 passes this to the CalendarStore. */
+  let settings: Settings | undefined;
+  /** Stops the busy copy of the cross-group view. */
+  let stopBusy: (() => void) | undefined;
   onDestroy(() => {
+    stopBusy?.();
     stopNotifier?.();
     stopPresence?.();
   });
@@ -67,6 +74,7 @@
         }
         const groups = await groupsFromRenderInfo(weaveClient);
         const viewerTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        settings = new Settings(localStorage);
         mossCalendar = new CalendarStore(
           groups.map(
             (g) =>
@@ -78,6 +86,9 @@
           ),
           viewerTz,
         );
+        if (info.type !== 'applet-view' && mossCalendar.groups.length > 1) {
+          stopBusy = new BusySync(mossCalendar.groups, settings).start();
+        }
         if (info.type === 'applet-view') {
           const weave = weaveClient;
           const notifier = new Notifier(
