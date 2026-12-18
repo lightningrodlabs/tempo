@@ -25,6 +25,7 @@
   import { createViewFourDays } from './event/four-days';
   import { mayEdit } from './tempo/client';
   import EventDialog, { type EditorDraft } from './components/EventDialog.svelte';
+  import MyTime from './components/MyTime.svelte';
   import ScopeDialog from './components/ScopeDialog.svelte';
   import type { Scope } from './event/scope';
   import { needsScope, saveChange, type Change } from './store/save';
@@ -41,6 +42,7 @@
   const eventsService = createEventsServicePlugin();
   let byId = new Map<string, CalendarItem>();
   let draft: EditorDraft | undefined;
+  let myTime = false;
 
   // colorName becomes a CSS variable name, so it uses letters only.
   const calendars: Record<string, any> = Object.fromEntries(
@@ -256,6 +258,11 @@
     draft = e.detail;
   }
 
+  function onMyTimeOpen(e: CustomEvent<EditorDraft>) {
+    myTime = false;
+    draft = e.detail;
+  }
+
   function newEventNow() {
     const now = Temporal.Now.zonedDateTimeISO(tz).round({ smallestUnit: 'hour', roundingMode: 'ceil' });
     draft = {
@@ -283,6 +290,7 @@
 
 <div class="toolbar">
   <sl-button bind:this={newButton} size="small" variant="primary" on:click={newEventNow}>New event</sl-button>
+  <sl-button size="small" on:click={() => (myTime = true)}>My time</sl-button>
   <VisibilityBar {calendar} />
 </div>
 
@@ -292,6 +300,10 @@
 </div>
 
 <ScopeDialog open={!!pendingMove} action="edit" on:choose={moveWithScope} on:cancel={cancelMove} />
+
+{#if myTime}
+  <MyTime {calendar} on:open={onMyTimeOpen} on:close={() => (myTime = false)} />
+{/if}
 
 {#if draft}
   {#key draft}
