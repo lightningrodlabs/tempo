@@ -84,3 +84,20 @@ export function yourTime(e: EventContent, viewerTz: string): string | undefined 
   const day = Temporal.PlainDate.compare(r.start.toPlainDate(), v.start.toPlainDate()) !== 0 ? `${dayLabel(v.start.toPlainDate())} ` : '';
   return `${day}${hhmm(v.start)}-${hhmm(v.end)} your time`;
 }
+
+/** The time of an event in its own zone, for example "Mon 4 Jan, 09:00-10:00" or "Mon 4 Jan, all day". */
+export function whenText(e: EventContent): string {
+  if (e.allDay) {
+    const first = Temporal.PlainDate.from(e.start);
+    const last = Temporal.PlainDate.from(e.end).subtract({ days: 1 });
+    const days = Temporal.PlainDate.compare(last, first) > 0 ? `${dayLabel(first)} - ${dayLabel(last)}` : dayLabel(first);
+    return `${days}, all day`;
+  }
+  const start = Temporal.PlainDateTime.from(e.start);
+  const end = Temporal.PlainDateTime.from(e.end);
+  const time = (p: Temporal.PlainDateTime) => p.toPlainTime().toString({ smallestUnit: 'minute' });
+  if (Temporal.PlainDate.compare(start.toPlainDate(), end.toPlainDate()) === 0) {
+    return `${dayLabel(start.toPlainDate())}, ${time(start)}-${time(end)}`;
+  }
+  return `${dayLabel(start.toPlainDate())} ${time(start)} - ${dayLabel(end.toPlainDate())} ${time(end)}`;
+}

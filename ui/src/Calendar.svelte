@@ -24,7 +24,7 @@
   import { newEvent } from './event/draft';
   import { createViewFourDays } from './event/four-days';
   import { mayEdit } from './tempo/client';
-  import EventEditor, { type EditorDraft } from './components/EventEditor.svelte';
+  import EventDialog, { type EditorDraft } from './components/EventDialog.svelte';
   import ScopeDialog from './components/ScopeDialog.svelte';
   import type { Scope } from './event/scope';
   import { needsScope, saveChange, type Change } from './store/save';
@@ -230,7 +230,7 @@
 
 {#if draft}
   {#key draft}
-    <EventEditor {calendar} {draft} on:close={() => (draft = undefined)} on:duplicate={onDuplicate} />
+    <EventDialog {calendar} {draft} on:close={() => (draft = undefined)} on:duplicate={onDuplicate} />
   {/key}
 {/if}
 

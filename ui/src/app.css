@@ -44,3 +44,11 @@ body {
   padding: 24px;
   color: #b00020;
 }
+
+:root {
+  --tempo-dialog-radius: 20px;
+}
+
+sl-dialog::part(panel) {
+  border-radius: var(--tempo-dialog-radius);
+}

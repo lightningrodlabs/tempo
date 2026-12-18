@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Temporal } from 'temporal-polyfill';
-import { bucketsFor, isValidZone, monthBuckets, toViewer, yourTime } from './time';
+import { bucketsFor, isValidZone, monthBuckets, toViewer, whenText, yourTime } from './time';
 import type { EventContent } from './model';
 
 const ev = (o: Partial<EventContent>): EventContent => ({ v: 1, title: 't', tags: [], start: '', end: '', ...o });
@@ -64,5 +64,20 @@ describe('yourTime', () => {
   });
   it('puts the viewer date first when it differs', () => {
     expect(yourTime(ny('2027-01-04T20:00', '2027-01-04T21:00'), 'Europe/Berlin')).toBe('Tue 5 Jan 02:00-03:00 your time');
+  });
+});
+
+describe('whenText', () => {
+  it('names the day and the times of a timed event', () => {
+    expect(whenText(ev({ start: '2027-01-04T09:00', end: '2027-01-04T10:30', tz: 'Europe/Berlin' }))).toBe('Mon 4 Jan, 09:00-10:30');
+  });
+  it('names both days of a timed event that ends on another day', () => {
+    expect(whenText(ev({ start: '2027-01-04T22:00', end: '2027-01-05T01:00', tz: 'UTC' }))).toBe('Mon 4 Jan 22:00 - Tue 5 Jan 01:00');
+  });
+  it('names one day of an all-day event', () => {
+    expect(whenText(ev({ allDay: true, start: '2027-01-04', end: '2027-01-05' }))).toBe('Mon 4 Jan, all day');
+  });
+  it('names the first and the last day of an all-day event of more days', () => {
+    expect(whenText(ev({ allDay: true, start: '2027-01-04', end: '2027-01-07' }))).toBe('Mon 4 Jan - Wed 6 Jan, all day');
   });
 });

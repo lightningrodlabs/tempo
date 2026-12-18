@@ -40,15 +40,18 @@
     return Promise.all(agents.map(async (a) => ({ key: encodeHashToBase64(a), name: (await g.directory.nickname(a)) ?? 'Unknown' })));
   }
 
+  /** Loads the members of `g`. A failed load still counts as loaded, so the other names load. */
   async function load(g: GroupStore) {
+    members = [];
+    others = [];
+    loaded = false;
     try {
       const list = (await named(g, await g.directory.members())).sort((a, b) => a.name.localeCompare(b.name));
-      if (g === group) {
-        members = list;
-        loaded = true;
-      }
+      if (g === group) members = list;
     } catch (e) {
       console.warn('[Tempo] could not load members', e);
+    } finally {
+      if (g === group) loaded = true;
     }
   }
   $: load(group);
