@@ -50,8 +50,7 @@ export class BusySync {
     for (const g of this.groups) unsub.push(g.confirmed.subscribe(ask));
     unsub.push(this.settings.busyChanged.subscribe(ask));
     ready = true;
-    this.load()
-      .then(() => this.run())
+    this.pass()
       .catch((e) => console.warn('[Tempo] busy sync failed', e));
     return () => {
       this.stopped = true;
@@ -72,8 +71,14 @@ export class BusySync {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.timer = undefined;
-      this.run().catch((e) => console.warn('[Tempo] busy sync failed', e));
+      this.pass().catch((e) => console.warn('[Tempo] busy sync failed', e));
     }, delay);
+  }
+
+  /** Reads first if an earlier read failed, then runs. */
+  private async pass(): Promise<void> {
+    if (!this.loaded) await this.load();
+    await this.run();
   }
 
   /** Reads every group. Sets the loaded flag only if every read succeeded. */

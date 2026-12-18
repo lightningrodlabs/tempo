@@ -176,4 +176,25 @@ describe('BusySync', () => {
     expect(most).toBe(1);
     expect(busyOf(gs[1].fake)).toHaveLength(1);
   });
+
+  it('reads again after a failed first read, then writes', async () => {
+    const { gs, settings, sync } = setup();
+    gs[0].fake.buckets.set('event.2026-12', [myEvent(gs[0].fake, 5)]);
+    const real = gs[1].fake.getBucket.bind(gs[1].fake);
+    let fail = true;
+    gs[1].fake.getBucket = async (b: string) => {
+      if (fail) throw new Error('offline');
+      return real(b);
+    };
+    const quiet = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const stop = sync.start();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(busyOf(gs[1].fake)).toHaveLength(0);
+    fail = false;
+    settings.setBusy('B', { share: true, showGroup: false });
+    await vi.advanceTimersByTimeAsync(10000);
+    stop();
+    quiet.mockRestore();
+    expect(busyOf(gs[1].fake)).toHaveLength(1);
+  });
 });
