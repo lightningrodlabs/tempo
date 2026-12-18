@@ -47,9 +47,9 @@ async function load(sync: BusySync) {
 }
 
 /** Advances the fake clock and yields to real async work (crypto) until `done()` holds. */
-async function until(done: () => boolean, steps = 400) {
+async function until(done: () => boolean, steps = 400, stepMs = 500) {
   for (let i = 0; i < steps && !done(); i++) {
-    await vi.advanceTimersByTimeAsync(500);
+    await vi.advanceTimersByTimeAsync(stepMs);
     await new Promise<void>((r) => setImmediate(r));
   }
   expect(done()).toBe(true);
@@ -185,14 +185,17 @@ describe('BusySync', () => {
     };
     const stop = sync.start();
     await until(() => open === 1);
-    settings.setBusy('A', { share: true, showGroup: true });
+    settings.setBusy('B', { share: false, showGroup: false });
     await settle(10);
     release();
-    await until(() => busyOf(gs[1].fake).length === 1);
+    // Under the 5 s debounce and the 30 s refresh: only the rerun in the same run can remove the copy.
+    await until(() => gs[1].fake.deleted.length === 1, 60, 50);
     await settle();
     stop();
     expect(most).toBe(1);
+    // The copy made by the first run is removed by the one more run, once.
     expect(busyOf(gs[1].fake)).toHaveLength(1);
+    expect(gs[1].fake.deleted).toHaveLength(1);
   });
 
   it('reads again after a failed first read, then writes', async () => {
