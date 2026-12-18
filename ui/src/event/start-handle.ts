@@ -124,6 +124,8 @@ export function snapResize<P extends { createDateGridEventResizer(ev: unknown, u
 ): P {
   const start = plugin.createDateGridEventResizer.bind(plugin);
   plugin.createDateGridEventResizer = (ev, update, ui) => {
+    // Without this, the drag selects the text it passes over.
+    ui.preventDefault();
     swallowClickAfterRelease();
     const el = root();
     const p = point(ui);

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { swallowClickAfterRelease } from './start-handle';
+import { snapResize, swallowClickAfterRelease } from './start-handle';
 
 describe('swallowClickAfterRelease', () => {
   it('stops the click that follows the release, and only that one', async () => {
@@ -15,5 +15,15 @@ describe('swallowClickAfterRelease', () => {
     await new Promise((r) => setTimeout(r, 0));
     el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(clicks).toBe(1);
+  });
+});
+
+describe('snapResize', () => {
+  it('cancels the press, so the drag does not select text', () => {
+    const plugin = { createDateGridEventResizer(_ev: unknown, _update: unknown, _ui: Event) {} };
+    snapResize(plugin, () => undefined);
+    const press = new MouseEvent('mousedown', { cancelable: true, clientX: 5 });
+    plugin.createDateGridEventResizer({}, () => {}, press);
+    expect(press.defaultPrevented).toBe(true);
   });
 });
