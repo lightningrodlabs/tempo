@@ -4,7 +4,7 @@ import { Temporal } from 'temporal-polyfill';
 import { encodeHashToBase64 } from '@holochain/client';
 import { makeItem } from '../store/fake';
 import type { Item } from '../tempo/client';
-import { eventSpan, findBuckets, findPeople, freeSlots, laneLabel, MAX_SLOTS, pickTime, place, personSpans, slotLabel, watchedBuckets, type Span } from './free';
+import { eventSpan, findBuckets, findPeople, freeSlots, laneLabel, MAX_SLOTS, pickTime, place, personSpans, slotAt, slotLabel, watchedBuckets, type Span } from './free';
 
 const key = (n: number) => new Uint8Array(39).fill(n);
 const ann = key(2);
@@ -197,6 +197,16 @@ describe('lane helpers', () => {
     expect(place(ms('2027-03-01T11:00'), ms('2027-03-01T14:00'), day, tz)).toEqual({ left: 25, width: 25 });
     expect(place(ms('2027-03-01T06:00'), ms('2027-03-01T09:12'), day, tz)).toEqual({ left: 0, width: 10 });
     expect(place(ms('2027-03-01T20:00'), ms('2027-03-01T21:00'), day, tz)).toBeUndefined();
+  });
+
+  it('slotAt snaps a position to 15 minutes and keeps the event inside 08:00 to 20:00', () => {
+    const at = (f: number) => slotAt(day, tz, 60, f);
+    expect(at(0.25).start.epochMilliseconds).toBe(ms('2027-03-01T11:00'));
+    expect(at(0.25).end.epochMilliseconds).toBe(ms('2027-03-01T12:00'));
+    expect(at(0.2535).start.epochMilliseconds).toBe(ms('2027-03-01T11:00'));
+    expect(at(0.27).start.epochMilliseconds).toBe(ms('2027-03-01T11:15'));
+    expect(at(-0.5).start.epochMilliseconds).toBe(ms('2027-03-01T08:00'));
+    expect(at(0.99).end.epochMilliseconds).toBe(ms('2027-03-01T20:00'));
   });
 
   it('pickTime gives the wall times of a slot in the zone of the event', () => {

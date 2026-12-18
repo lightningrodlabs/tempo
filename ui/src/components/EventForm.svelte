@@ -77,7 +77,6 @@
   /** Sets the event to the slot's time, as wall times in the event's own zone. */
   function pick(e: CustomEvent<Slot>) {
     event = { ...event, ...pickTime(e.detail, event.tz!) };
-    finding = false;
   }
 
   /** The group the people were chosen in. A new event moved to another group starts with no people. */

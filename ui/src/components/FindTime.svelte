@@ -8,7 +8,7 @@
   import type { EventContent } from '../event/model';
   import { dayLabel } from '../event/time';
   import {
-    daysRange, eventSpan, freeSlots, laneLabel, MAX_LANES, personSpans, place, slotLabel, watchedBuckets,
+    DAY_END, DAY_START, daysRange, eventSpan, freeSlots, laneLabel, MAX_LANES, personSpans, place, slotAt, slotLabel, watchedBuckets,
     type Slot, type Span,
   } from '../find/free';
 
@@ -68,7 +68,43 @@
   const move = (days: number) => (shown = day.add({ days }));
   const prev = () => move(-1);
   const next = () => move(1);
-  const pick = (s: Slot) => () => dispatch('pick', s);
+  /** Moves the event to a slot and shows its day. */
+  function choose(s: Slot) {
+    shown = undefined;
+    dispatch('pick', s);
+  }
+  const pick = (s: Slot) => () => choose(s);
+
+  /** Dragging the event box: the pointer's offset inside the box, and the slot under it. */
+  let lanesEl: HTMLElement;
+  let drag: { grab: number; slot: Slot; moved: boolean } | undefined;
+  const fractionOf = (e: PointerEvent) => {
+    const r = lanesEl.getBoundingClientRect();
+    return (e.clientX - r.left) / r.width;
+  };
+  $: length = span ? span.minutes / ((DAY_END - DAY_START) * 60) : 0;
+  $: preview = drag ? place(drag.slot.start.epochMilliseconds, drag.slot.end.epochMilliseconds, day, viewerTz) : undefined;
+  $: box = preview ?? marker;
+
+  function down(e: PointerEvent) {
+    if (!span || e.button !== 0) return;
+    const f = fractionOf(e);
+    const onBox = marker && (e.target as HTMLElement).classList.contains('marker');
+    const grab = onBox ? f - marker!.left / 100 : length / 2;
+    drag = { grab, slot: slotAt(day, viewerTz, span.minutes, f - grab), moved: !onBox };
+    lanesEl.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  }
+  function moveTo(e: PointerEvent) {
+    if (!drag || !span) return;
+    drag = { ...drag, slot: slotAt(day, viewerTz, span.minutes, fractionOf(e) - drag.grab), moved: true };
+  }
+  function up() {
+    if (!drag) return;
+    const { slot, moved } = drag;
+    drag = undefined;
+    if (moved) choose(slot);
+  }
   const hours = [8, 10, 12, 14, 16, 18, 20];
 </script>
 
@@ -85,6 +121,9 @@
       <span style="left: {((h - 8) / 12) * 100}%">{String(h).padStart(2, '0')}</span>
     {/each}
   </div>
+  <!-- svelte-ignore a11y-no-static-element-interactions -->
+  <div class="lanes" class:can={!!span} bind:this={lanesEl}
+    on:pointerdown={down} on:pointermove={moveTo} on:pointerup={up} on:pointercancel={() => (drag = undefined)}>
   {#each lanes as p, i}
     <div class="lane">
       <div class="name">{label(p, $names)}</div>
@@ -92,12 +131,16 @@
         {#each bars(shownSpans[i] ?? []) as b}
           <div class="bar {b.level}" style="left: {b.left}%; width: {b.width}%"></div>
         {/each}
-        {#if marker}
-          <div class="marker" style="left: {marker.left}%; width: {marker.width}%"></div>
-        {/if}
       </div>
     </div>
   {/each}
+    {#if box}
+      <div class="marker" class:dragging={!!drag} style="left: {box.left}%; width: {box.width}%">
+        {#if drag}<span class="time">{slotLabel(drag.slot, viewerTz).split(', ')[1]}</span>{/if}
+      </div>
+    {/if}
+  </div>
+  {#if span}<div class="note">Drag the blue box, or click a lane, to move the event.</div>{/if}
   <div class="label">Suggested times</div>
   {#if slots.length}
     <div class="slots">
@@ -170,13 +213,43 @@
     background: #666;
     opacity: 0.35;
   }
+  .lanes {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    touch-action: none;
+    user-select: none;
+  }
+  .lanes.can {
+    cursor: pointer;
+  }
   .marker {
     position: absolute;
     top: 0;
     bottom: 0;
     border: 2px solid var(--sl-color-primary-600, #0284c7);
+    background: rgb(2 132 199 / 0.1);
     border-radius: 3px;
     box-sizing: border-box;
+    cursor: grab;
+  }
+  .marker.dragging {
+    cursor: grabbing;
+    background: rgb(2 132 199 / 0.2);
+  }
+  .time {
+    position: absolute;
+    top: -2px;
+    left: 50%;
+    transform: translate(-50%, -100%);
+    font-size: 11px;
+    white-space: nowrap;
+    background: var(--sl-color-primary-600, #0284c7);
+    color: white;
+    padding: 0 4px;
+    border-radius: 3px;
+    pointer-events: none;
   }
   .label {
     font-size: var(--sl-input-label-font-size-medium, 14px);

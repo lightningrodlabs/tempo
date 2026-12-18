@@ -123,6 +123,17 @@ export function place(start: number, end: number, day: Temporal.PlainDate, tz: s
   return { left: pct(a), width: pct(b) - pct(a) };
 }
 
+const SNAP_MINUTES = 15;
+
+/** The event of `minutes` placed at `fraction` of 08:00 to 20:00 of `day` in `tz`, snapped to 15 minutes, kept inside the hours. */
+export function slotAt(day: Temporal.PlainDate, tz: string, minutes: number, fraction: number): Slot {
+  const total = (DAY_END - DAY_START) * 60;
+  const snapped = Math.round((fraction * total) / SNAP_MINUTES) * SNAP_MINUTES;
+  const offset = Math.max(0, Math.min(snapped, total - minutes));
+  const start = atHour(day, tz, DAY_START).add({ minutes: offset });
+  return { start, end: start.add({ minutes }), clear: false };
+}
+
 const wall = (i: Temporal.Instant, tz: string) => i.toZonedDateTimeISO(tz).toPlainDateTime().toString({ smallestUnit: 'minute' });
 
 /** The start and end of a slot as wall times in the zone of the event. */
