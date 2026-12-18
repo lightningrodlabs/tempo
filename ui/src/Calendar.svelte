@@ -26,8 +26,8 @@
   import { mayEdit } from './tempo/client';
   import EventEditor, { type EditorDraft } from './components/EventEditor.svelte';
   import ScopeDialog from './components/ScopeDialog.svelte';
-  import { isRepeating } from './event/repeat';
-  import { planEdit, type Scope } from './event/scope';
+  import type { Scope } from './event/scope';
+  import { needsScope, saveChange, type Change } from './store/save';
   import type { EventContent } from './event/model';
 
   export let calendar: CalendarStore;
@@ -63,10 +63,15 @@
     show([...byId.values()]);
   }
 
+  /** The change that a drag makes: the item keeps its own rule and people. */
+  function moveOf(ci: CalendarItem, moved: EventContent): Change {
+    return { kind: 'update', item: ci.item, series: ci.series, occurrence: ci.occurrence, event: moved, edit: ci.item.record.edit, people: ci.item.record.people };
+  }
+
   function moveWithScope(e: CustomEvent<Scope>) {
     const { ci, moved } = pendingMove!;
     pendingMove = undefined;
-    calendar.group(ci.groupId)!.apply(ci.item, planEdit(ci.series, ci.occurrence, e.detail, moved)).catch(putBack);
+    saveChange(calendar.group(ci.groupId)!, moveOf(ci, moved), e.detail).catch(putBack);
   }
 
   function cancelMove() {
@@ -152,11 +157,12 @@
           const ci = byId.get(String(updated.id));
           if (!ci) return;
           const moved = fromScheduleX(ci.event, { start: updated.start, end: updated.end });
-          if (isRepeating(ci.series)) {
+          const change = moveOf(ci, moved);
+          if (needsScope(change)) {
             pendingMove = { ci, moved };
             return;
           }
-          calendar.group(ci.groupId)!.updateEvent(ci.item, moved).catch(putBack);
+          saveChange(calendar.group(ci.groupId)!, change).catch(putBack);
         },
         onEventClick(clicked) {
           const ci = byId.get(String(clicked.id));

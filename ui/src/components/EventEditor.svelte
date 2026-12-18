@@ -24,9 +24,10 @@
   import PeopleField from './PeopleField.svelte';
   import Attendees from './Attendees.svelte';
   import { mayEdit } from '../tempo/client';
-  import { changedSince, currentItem } from '../store/group-store';
+  import { currentItem } from '../store/group-store';
+  import { CHANGED, needsScope, saveChange, single, type Change } from '../store/save';
   import { isRepeating } from '../event/repeat';
-  import { planDelete, planEdit, type Scope } from '../event/scope';
+  import type { Scope } from '../event/scope';
   import { formFromRule, ruleForSave, type RepeatForm } from '../event/repeat-form';
   import RepeatField from './RepeatField.svelte';
   import ScopeDialog from './ScopeDialog.svelte';
@@ -65,7 +66,6 @@
   let error = '';
   /** The revision the editor opened, so a save can tell if someone changed the record since. */
   const opened = draft.mode === 'edit' ? draft.item.latest : undefined;
-  const CHANGED = 'Someone changed this event while you edited it. Close it and open it again to see the change.';
 
   $: group = calendar.group(groupId)!;
   $: items = group.items;
@@ -89,11 +89,6 @@
   /** The candidate with the rule of the form. `rrule` is always present, so a removed rule clears it. */
   $: withRule = { ...candidate, rrule: ruleForSave(repeat, series) } as EventContent;
   $: valid = candidate.title.trim().length > 0 && parseEvent(serializeEvent(candidate)) !== undefined;
-  /** The fields to store for a single event: without the repeat fields when the rule is removed. */
-  function single(e: EventContent): EventContent {
-    const { rrule, ...rest } = e;
-    return rrule ? e : (rest as EventContent);
-  }
 
   onMount(() => dialog.show());
 
@@ -113,15 +108,12 @@
     event = toggleAllDay(event, (e.target as HTMLInputElement).checked, calendar.viewerTz);
   }
 
-  async function run(action: () => Promise<unknown>) {
-    if (opened && item && changedSince(opened, item)) {
-      error = CHANGED;
-      return;
-    }
+  async function run(c: Change, scope?: Scope) {
     saving = true;
     error = '';
     try {
-      await action();
+      if (c.kind === 'create') localStorage.setItem(LAST_GROUP, groupId);
+      await saveChange(group, c, scope);
       dialog.hide();
     } catch (e: any) {
       error = e?.message ?? String(e);
@@ -129,50 +121,38 @@
     saving = false;
   }
 
-  /** Writes the event as a new record with the new rule. A series keeps all its occurrences. */
-  function replaceWithRule() {
-    if (draft.mode !== 'edit') return;
-    const base = item!;
-    const content = repeating ? planEdit(draft.series, draft.occurrence, 'all', withRule).update! : single(withRule);
-    run(() => group.replace(base, content, { edit, people }));
+  /** The change that a save or a delete makes. */
+  function change(kind: 'update' | 'delete'): Change | undefined {
+    if (draft.mode !== 'edit' || !item) return undefined;
+    const base = { item, opened, series: draft.series, occurrence: draft.occurrence };
+    return kind === 'delete' ? { kind, ...base } : { kind, ...base, event: withRule, edit, people };
   }
 
   function save() {
-    if (ruleChanged) {
-      replaceWithRule();
-      return;
-    }
-    if (repeating) {
+    const c: Change | undefined = draft.mode === 'edit' ? change('update') : { kind: 'create', event: withRule, edit, people };
+    if (!c) return;
+    if (needsScope(c)) {
       asking = 'edit';
       return;
     }
-    run(async () => {
-      if (draft.mode === 'edit') {
-        await group.updateEvent(item!, single(withRule), people);
-      } else {
-        localStorage.setItem(LAST_GROUP, groupId);
-        await group.createEvent(single(withRule), { edit, people });
-      }
-    });
+    run(c);
   }
 
   function remove() {
-    if (repeating) {
+    const c = change('delete');
+    if (!c) return;
+    if (needsScope(c)) {
       asking = 'delete';
       return;
     }
-    run(async () => item && group.deleteEvent(item));
+    run(c);
   }
 
   function withScope(e: CustomEvent<Scope>) {
     const action = asking;
     asking = undefined;
-    if (draft.mode !== 'edit') return;
-    const { occurrence } = draft;
-    const base = item!;
-    const plan =
-      action === 'delete' ? planDelete(draft.series, occurrence, e.detail) : planEdit(draft.series, occurrence, e.detail, withRule);
-    run(() => group.apply(base, plan, people));
+    const c = change(action === 'delete' ? 'delete' : 'update');
+    if (c) run(c, e.detail);
   }
 
   function duplicate() {
