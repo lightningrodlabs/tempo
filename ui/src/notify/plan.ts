@@ -4,6 +4,7 @@ import type { FrameNotification } from '@theweave/api';
 import type { Item } from '../tempo/client';
 import { parseEvent, type EventContent } from '../event/model';
 import { isRepeating, occurrences } from '../event/repeat';
+import { dayLabel } from '../event/time';
 import { responsesOf, rootsOf, statusOf } from '../event/response';
 
 export interface Planned {
@@ -27,15 +28,11 @@ export interface PlanInput {
 const DEFAULT_REMINDERS = [10];
 /** How far ahead an invitation looks for a coming occurrence of a repeating event. */
 const HORIZON = { hours: 24 * 400 };
-const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
 /** For example "Mon 4 Jan 11:00", or "Mon 4 Jan" for an all-day event. */
 function when(e: EventContent, tz: string): string {
-  const day = (d: Temporal.PlainDate) => `${DAYS[d.dayOfWeek - 1]} ${d.day} ${MONTHS[d.month - 1]}`;
-  if (e.allDay) return day(Temporal.PlainDate.from(e.start));
+  if (e.allDay) return dayLabel(Temporal.PlainDate.from(e.start));
   const z = Temporal.PlainDateTime.from(e.start).toZonedDateTime(e.tz!).withTimeZone(tz);
-  return `${day(z.toPlainDate())} ${z.toPlainTime().toString({ smallestUnit: 'minute' })}`;
+  return `${dayLabel(z.toPlainDate())} ${z.toPlainTime().toString({ smallestUnit: 'minute' })}`;
 }
 
 const startOf = (e: EventContent) => Temporal.PlainDateTime.from(e.start).toZonedDateTime(e.tz!).toInstant();

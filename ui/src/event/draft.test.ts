@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { duplicateOf, externalFrom, externalText, newEvent, remindersFrom, remindersText, tagsFrom, toggleAllDay } from './draft';
+import { addTags, duplicateOf, externalFrom, externalText, newEvent, remindersFrom, remindersText, tagsFrom, toggleAllDay } from './draft';
 
 const timed = { v: 1 as const, title: 'x', tags: [], start: '2026-12-17T10:00', end: '2026-12-17T11:00', tz: 'Europe/Berlin' };
 
@@ -68,5 +68,14 @@ describe('duplicateOf', () => {
     expect(d).toEqual(timed);
     expect('uid' in d || 'replaces' in d || 'answerRoots' in d || 'splitFrom' in d).toBe(false);
     expect(e.uid).toBe('u1');
+  });
+});
+
+describe('addTags', () => {
+  it('adds new tags and keeps the first copy', () => {
+    expect(addTags(['a'], ' b, a ,c')).toEqual(['a', 'b', 'c']);
+  });
+  it('ignores empty text', () => {
+    expect(addTags(['a'], ' , ')).toEqual(['a']);
   });
 });

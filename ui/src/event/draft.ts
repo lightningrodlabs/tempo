@@ -19,6 +19,11 @@ export function tagsFrom(text: string): string[] {
   return [...new Set(text.split(',').map((t) => t.trim()).filter((t) => t.length > 0))];
 }
 
+/** Adds the comma-separated tags in `text` to `tags`, trimmed, without empty or repeated ones. */
+export function addTags(tags: string[], text: string): string[] {
+  return [...new Set([...tags, ...tagsFrom(text)])];
+}
+
 /** People outside Moss from a text with one `Name <contact>` per line. */
 export function externalFrom(text: string): { name: string; contact: string }[] {
   return text

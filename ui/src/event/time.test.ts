@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Temporal } from 'temporal-polyfill';
-import { bucketsFor, isValidZone, monthBuckets, toViewer } from './time';
+import { bucketsFor, isValidZone, monthBuckets, toViewer, yourTime } from './time';
 import type { EventContent } from './model';
 
 const ev = (o: Partial<EventContent>): EventContent => ({ v: 1, title: 't', tags: [], start: '', end: '', ...o });
@@ -48,5 +48,21 @@ describe('monthBuckets', () => {
       'event.2027-01',
       'event.2027-02',
     ]);
+  });
+});
+
+describe('yourTime', () => {
+  const ny = (start: string, end: string) => ev({ start, end, tz: 'America/New_York' });
+  it('is undefined for all-day events', () => {
+    expect(yourTime(ev({ allDay: true, start: '2027-01-04', end: '2027-01-05' }), 'Europe/Berlin')).toBeUndefined();
+  });
+  it('is undefined in the same zone', () => {
+    expect(yourTime(ny('2027-01-04T10:00', '2027-01-04T11:00'), 'America/New_York')).toBeUndefined();
+  });
+  it('gives the viewer time', () => {
+    expect(yourTime(ny('2027-01-04T10:00', '2027-01-04T11:00'), 'Europe/Berlin')).toBe('16:00-17:00 your time');
+  });
+  it('puts the viewer date first when it differs', () => {
+    expect(yourTime(ny('2027-01-04T20:00', '2027-01-04T21:00'), 'Europe/Berlin')).toBe('Tue 5 Jan 02:00-03:00 your time');
   });
 });

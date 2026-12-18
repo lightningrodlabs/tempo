@@ -64,3 +64,23 @@ export function bucketsFor(kind: string, e: EventContent): string[] {
 export function monthBuckets(kind: string, from: Temporal.PlainDate, to: Temporal.PlainDate): string[] {
   return monthsBetween(kind, from, to);
 }
+
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** For example "Mon 4 Jan". */
+export function dayLabel(d: Temporal.PlainDate): string {
+  return `${DAYS[d.dayOfWeek - 1]} ${d.day} ${MONTHS[d.month - 1]}`;
+}
+
+const hhmm = (z: Temporal.ZonedDateTime) => z.toPlainTime().toString({ smallestUnit: 'minute' });
+
+/** The time as the viewer sees it, or undefined if it reads the same or the event is all-day. */
+export function yourTime(e: EventContent, viewerTz: string): string | undefined {
+  if (e.allDay || !e.tz) return undefined;
+  const r = eventRange(e) as { start: Temporal.ZonedDateTime; end: Temporal.ZonedDateTime };
+  const v = toViewer(e, viewerTz) as { start: Temporal.ZonedDateTime; end: Temporal.ZonedDateTime };
+  if (hhmm(r.start) === hhmm(v.start) && hhmm(r.end) === hhmm(v.end)) return undefined;
+  const day = Temporal.PlainDate.compare(r.start.toPlainDate(), v.start.toPlainDate()) !== 0 ? `${dayLabel(v.start.toPlainDate())} ` : '';
+  return `${day}${hhmm(v.start)}-${hhmm(v.end)} your time`;
+}
