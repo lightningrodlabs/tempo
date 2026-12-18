@@ -32,8 +32,6 @@
 
   $: items = group.items;
   $: responses = [...$items.values()];
-  $: isCreator = encodeHashToBase64(item.record.creator) === meKey;
-  $: invited = !isCreator && (everyone || invitees.some((a) => encodeHashToBase64(a) === meKey));
 
   onMount(async () => {
     try {
@@ -59,9 +57,7 @@
 
 <div class="attendees">
   <div class="title">Participants{everyone ? ' (everyone in the group)' : ''}</div>
-  {#if invited}
-    <AnswerBar {group} {item} {occurrence} {disabled} />
-  {/if}
+  <AnswerBar {group} {item} {occurrence} {disabled} />
   <ul>
     <li>
       <span>{names.get(encodeHashToBase64(creator)) ?? '…'}{encodeHashToBase64(creator) === meKey ? ' (you)' : ''}</span>

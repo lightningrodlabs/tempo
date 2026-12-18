@@ -8,21 +8,28 @@
 
   let text = '';
 
-  function commit() {
-    tags = addTags(tags, text);
+  /** Adds the typed tags and empties the input element itself, since `text` may not change. */
+  function commit(input: HTMLInputElement) {
+    tags = addTags(tags, input.value);
     text = '';
+    input.value = '';
   }
 
   function onInput(e: Event) {
-    text = (e.target as HTMLInputElement).value;
-    if (text.includes(',')) commit();
+    const input = e.target as HTMLInputElement;
+    text = input.value;
+    if (text.includes(',')) commit(input);
   }
 
-  function onKey(e: KeyboardEvent) {
-    if (e.key === 'Enter') {
+  /** Enter adds the tag. Attached from script, as a Shoelace input has no role for a keydown in markup. */
+  function enterAdds(node: Element) {
+    const onKey = (e: Event) => {
+      if ((e as KeyboardEvent).key !== 'Enter') return;
       e.preventDefault();
-      commit();
-    }
+      commit(node as HTMLInputElement);
+    };
+    node.addEventListener('keydown', onKey);
+    return { destroy: () => node.removeEventListener('keydown', onKey) };
   }
 
   function remove(tag: string) {
@@ -35,7 +42,7 @@
     <sl-tag size="small" removable={!disabled} on:sl-remove={() => remove(tag)}>{tag}</sl-tag>
   {/each}
   {#if !disabled}
-    <sl-input class="add" size="small" placeholder="Add a tag" value={text} on:sl-input={onInput} on:keydown={onKey}></sl-input>
+    <sl-input class="add" size="small" placeholder="Add a tag" value={text} on:sl-input={onInput} use:enterAdds></sl-input>
   {/if}
 </div>
 

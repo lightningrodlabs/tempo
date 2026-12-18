@@ -1,8 +1,6 @@
 <script lang="ts">
   import '@shoelace-style/shoelace/dist/components/input/input.js';
   import '@shoelace-style/shoelace/dist/components/switch/switch.js';
-  import '@shoelace-style/shoelace/dist/components/select/select.js';
-  import '@shoelace-style/shoelace/dist/components/option/option.js';
   import type { EventContent } from '../event/model';
   import { toggleAllDay } from '../event/draft';
   import { yourTime } from '../event/time';
@@ -14,15 +12,20 @@
   export let viewerTz: string;
   export let disabled = false;
 
-  const zones: string[] = (Intl as any).supportedValuesOf?.('timeZone') ?? [viewerTz];
-
   $: mine = yourTime(event, viewerTz);
   $: otherZone = !event.allDay && !!event.tz && event.tz !== viewerTz;
 
   const value = (e: Event) => (e.target as HTMLInputElement).value;
-  const setStart = (e: Event) => (event.start = event.allDay ? value(e) : value(e).slice(0, 16));
-  const setEnd = (e: Event) => (event.end = event.allDay ? value(e) : value(e).slice(0, 16));
-  const setZone = (e: Event) => (event.tz = value(e));
+  /** A value is parsed only once complete: a full date, or date and time. */
+  const complete = (v: string) => (event.allDay ? v.length === 10 : v.length >= 16);
+  const setStart = (e: Event) => {
+    const v = value(e);
+    if (complete(v)) event.start = event.allDay ? v : v.slice(0, 16);
+  };
+  const setEnd = (e: Event) => {
+    const v = value(e);
+    if (complete(v)) event.end = event.allDay ? v : v.slice(0, 16);
+  };
   const setAllDay = (e: Event) => (event = toggleAllDay(event, (e.target as HTMLInputElement).checked, viewerTz));
 </script>
 
@@ -31,18 +34,10 @@
 
   <div class="row">
     <sl-input type={event.allDay ? 'date' : 'datetime-local'} label="Start" value={event.start} {disabled}
-      on:sl-change={setStart}></sl-input>
+      on:sl-input={setStart}></sl-input>
     <sl-input type={event.allDay ? 'date' : 'datetime-local'} label={event.allDay ? 'End (last day + 1)' : 'End'}
-      value={event.end} {disabled} on:sl-change={setEnd}></sl-input>
+      value={event.end} {disabled} on:sl-input={setEnd}></sl-input>
   </div>
-
-  {#if !event.allDay}
-    <sl-select label="Time zone" value={event.tz} {disabled} hoist on:sl-change={setZone}>
-      {#each zones as zone}
-        <sl-option value={zone}>{zone}</sl-option>
-      {/each}
-    </sl-select>
-  {/if}
 
   {#if mine || otherZone}
     <div class="note">{mine ?? ''}{mine && otherZone ? ' ' : ''}{otherZone ? `(event zone: ${event.tz})` : ''}</div>
