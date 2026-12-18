@@ -14,6 +14,25 @@ type Press = MouseEvent | TouchEvent;
 const point = (e: Press) => ('touches' in e ? (e.touches[0] ?? e.changedTouches[0]) : e);
 
 /**
+ * Stops the click that follows the next mouse release. A resize that ends over the event it
+ * started on makes the browser send that event a click, and Schedule-X would open it.
+ */
+export function swallowClickAfterRelease() {
+  window.addEventListener(
+    'mouseup',
+    () => {
+      const stop = (c: Event) => {
+        c.stopPropagation();
+        c.preventDefault();
+      };
+      window.addEventListener('click', stop, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener('click', stop, true), 0);
+    },
+    { capture: true, once: true },
+  );
+}
+
+/**
  * A handle on the left edge of each `.tempo-resizable` date grid event. Dragging it moves the
  * event's first day to the day under the pointer, never past its last day.
  */
@@ -37,6 +56,7 @@ export function startHandle(root: HTMLElement, options: StartHandleOptions) {
     // Keep Schedule-X from starting a drag or opening the event.
     e.stopPropagation();
     e.preventDefault();
+    swallowClickAfterRelease();
 
     const ghost = document.createElement('div');
     const style = getComputedStyle(el);
@@ -104,6 +124,7 @@ export function snapResize<P extends { createDateGridEventResizer(ev: unknown, u
 ): P {
   const start = plugin.createDateGridEventResizer.bind(plugin);
   plugin.createDateGridEventResizer = (ev, update, ui) => {
+    swallowClickAfterRelease();
     const el = root();
     const p = point(ui);
     const col = el && columnAt(dayColumns(el), p.clientX);
