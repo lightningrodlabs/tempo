@@ -167,14 +167,22 @@
         onEventClick(clicked) {
           const ci = byId.get(String(clicked.id));
           if (ci)
-            draft = { mode: 'edit', groupId: ci.groupId, item: ci.item, event: ci.event, occurrence: ci.occurrence, series: ci.series };
+            draft = {
+              mode: 'edit',
+              groupId: ci.groupId,
+              item: ci.item,
+              event: ci.event,
+              occurrence: ci.occurrence,
+              series: ci.series,
+              origin: originRect(),
+            };
         },
         onClickDateTime(dt) {
           const at = dt.round({ smallestUnit: 'minute', roundingIncrement: 15, roundingMode: 'floor' });
-          draft = { mode: 'new', event: newEvent({ dateTime: at.toPlainDateTime().toString(), tz }) };
+          draft = { mode: 'new', event: newEvent({ dateTime: at.toPlainDateTime().toString(), tz }), origin: originRect() };
         },
         onClickDate(date) {
-          draft = { mode: 'new', event: newEvent({ date: date.toString() }) };
+          draft = { mode: 'new', event: newEvent({ date: date.toString() }), origin: originRect() };
         },
       },
     },
@@ -207,12 +215,28 @@
 
   function newEventNow() {
     const now = Temporal.Now.zonedDateTimeISO(tz).round({ smallestUnit: 'hour', roundingMode: 'ceil' });
-    draft = { mode: 'new', event: newEvent({ dateTime: now.toPlainDateTime().toString(), tz }) };
+    draft = {
+      mode: 'new',
+      event: newEvent({ dateTime: now.toPlainDateTime().toString(), tz }),
+      origin: newButton?.getBoundingClientRect(),
+    };
+  }
+
+  /** The last pointer press in the calendar, for the dialog to grow out of. */
+  let pressed: { target: EventTarget | null; x: number; y: number } | undefined;
+  let newButton: HTMLElement | undefined;
+  const onPointerDown = (e: PointerEvent) => (pressed = { target: e.target, x: e.clientX, y: e.clientY });
+
+  /** The clicked event, else a small rect at the pointer. */
+  function originRect(): DOMRect | undefined {
+    if (!pressed) return undefined;
+    const el = pressed.target instanceof Element ? pressed.target.closest('.sx__event') : null;
+    return el ? el.getBoundingClientRect() : new DOMRect(pressed.x - 1, pressed.y - 1, 2, 2);
   }
 </script>
 
 <div class="toolbar">
-  <sl-button size="small" variant="primary" on:click={newEventNow}>New event</sl-button>
+  <sl-button bind:this={newButton} size="small" variant="primary" on:click={newEventNow}>New event</sl-button>
   {#if calendar.groups.length > 1}
     <div class="legend">
       {#each calendar.groups as g}
@@ -222,7 +246,8 @@
   {/if}
 </div>
 
-<div class="sx-wrapper">
+<!-- svelte-ignore a11y-no-static-element-interactions -->
+<div class="sx-wrapper" on:pointerdown|capture={onPointerDown}>
   <ScheduleXCalendar {calendarApp} />
 </div>
 

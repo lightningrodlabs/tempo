@@ -23,6 +23,8 @@
   import { duplicateOf } from '../event/draft';
   import { isRepeating } from '../event/repeat';
   import { formFromRule, ruleForSave } from '../event/repeat-form';
+  import { setAnimation } from '@shoelace-style/shoelace/dist/utilities/animation-registry.js';
+  import { morphFrames } from '../motion';
   import EventView from './EventView.svelte';
   import EventForm from './EventForm.svelte';
 
@@ -49,7 +51,29 @@
   $: formShown = showsForm(formShown, item, group.client.myPubKey);
   $: occurrence = draft.mode === 'edit' && isRepeating(draft.series) ? draft.occurrence : undefined;
 
-  onMount(() => dialog.show());
+  const OPTIONS = { duration: 250, easing: 'ease' };
+
+  /** The panel grows out of the clicked event and shrinks back into it. Shoelace sets the duration to 0 for reduced motion. */
+  function animateFrom(origin: DOMRect) {
+    const rendered = dialog.shadowRoot?.querySelector('[part~="panel"]')?.getBoundingClientRect().width;
+    const width = rendered || Math.min(52 * 16, window.innerWidth - 2 * 16);
+    const frames = morphFrames(origin, { x: window.innerWidth / 2, y: window.innerHeight / 2 }, width);
+    setAnimation(dialog, 'dialog.show', { keyframes: frames, options: OPTIONS });
+    setAnimation(dialog, 'dialog.hide', { keyframes: [...frames].reverse(), options: OPTIONS });
+  }
+
+  /** Opens once the element is defined and has rendered, so the show animation runs. */
+  onMount(() => {
+    let cancelled = false;
+    customElements.whenDefined('sl-dialog').then(() => {
+      if (cancelled) return;
+      if (draft.origin) animateFrom(draft.origin);
+      requestAnimationFrame(() => {
+        if (!cancelled) dialog.show();
+      });
+    });
+    return () => (cancelled = true);
+  });
 
   const value = (e: Event) => (e.target as HTMLInputElement).value;
   const setGroup = (e: Event) => (groupId = value(e));
