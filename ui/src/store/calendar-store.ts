@@ -7,6 +7,10 @@ import { isRepeating, occurrences } from '../event/repeat';
 import { rootsOf, statusOf } from '../event/response';
 import { encodeHashToBase64 } from '@holochain/client';
 import type { GroupStore } from './group-store';
+import type { Settings } from '../settings';
+import type { Item } from '../tempo/client';
+import { othersBoxes, outsideHours, ownBands, visible, type Range, type TimeBox } from '../busy/view';
+import { memberNames } from './names';
 
 export const GROUP_COLORS = ['#3b6fd8', '#d8553b', '#2e9d5b', '#9b4fd1', '#d19b1f', '#1f9bb3', '#c43f86', '#6b7a33'];
 
@@ -15,6 +19,13 @@ const sameKey = (a: Uint8Array, b: Uint8Array) => encodeHashToBase64(a) === enco
 
 export class CalendarStore {
   events: Readable<CalendarItem[]>;
+  names: Readable<Map<string, string>>;
+  /** The busy records and blocks of others, in every group. */
+  boxes: Readable<TimeBox[]>;
+  /** The viewer's own blocks, and in a store of one group also their busy copies. */
+  bands: Readable<TimeBox[]>;
+  /** The time outside the viewer's working hours. */
+  outside: Readable<Range[]>;
   /** The instants the view shows, padded. Repeating events expand over it. */
   range: Writable<{ from: Temporal.Instant; to: Temporal.Instant } | undefined> = writable(undefined);
 
@@ -24,8 +35,22 @@ export class CalendarStore {
   constructor(
     public groups: GroupStore[],
     public viewerTz: string,
+    public settings: Settings,
   ) {
-    this.events = derived([this.range, ...groups.map((g) => g.items)], ([range, ...maps]) => {
+    this.names = memberNames(groups);
+    const items = groups.map((g) => g.items);
+    // One group shows its own busy copies, as there are no source events to show.
+    const withCopies = groups.length === 1;
+    const perGroup = (fn: (groupId: string, items: Item[], g: GroupStore, range: Range) => TimeBox[]) =>
+      derived([this.range, settings.hidden, ...items], ([range, hidden, ...maps]) =>
+        range ? visible(maps.flatMap((m, i) => fn(groups[i].meta.id, [...m.values()], groups[i], range)), hidden) : [],
+      );
+    this.boxes = perGroup((id, list, g, range) => othersBoxes(id, list, g.client.myPubKey, range));
+    this.bands = perGroup((id, list, g, range) => ownBands(id, list, g.client.myPubKey, range, withCopies));
+    this.outside = derived([this.range, ...items], ([range, ...maps]) =>
+      range && groups.length ? outsideHours(maps.flatMap((m) => [...m.values()]), groups[0].client.myPubKey, range, withCopies) : [],
+    );
+    const shown = derived([this.range, ...groups.map((g) => g.items)], ([range, ...maps]) => {
       const out: CalendarItem[] = [];
       maps.forEach((map, i) => {
         const groupId = groups[i].meta.id;
@@ -52,6 +77,7 @@ export class CalendarStore {
       });
       return out;
     });
+    this.events = derived([shown, settings.hidden], ([list, hidden]) => visible(list, hidden));
   }
 
   group(id: string): GroupStore | undefined {
@@ -77,9 +103,17 @@ export class CalendarStore {
   watch(): () => void {
     const interest = () => {
       const r = this.bounds;
-      return r ? [...monthBuckets('event', r.first, r.last), 'event.repeating'] : [];
+      if (!r) return [];
+      const months = (kind: string) => [...monthBuckets(kind, r.first, r.last), `${kind}.repeating`];
+      return [...months('event'), ...months('busy'), ...months('block')];
     };
-    const stops = this.groups.map((g) => g.watch(interest));
+    const stops = this.groups.map((g) => {
+      const mine = `block.${encodeHashToBase64(g.client.myPubKey)}`;
+      return g.watch(() => {
+        const list = interest();
+        return list.length ? [...list, mine] : [];
+      });
+    });
     return () => stops.forEach((s) => s());
   }
 }

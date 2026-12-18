@@ -6,6 +6,12 @@ import { encodeHashToBase64 } from '@holochain/client';
 import { CalendarStore } from './calendar-store';
 import { GroupStore } from './group-store';
 import { FakeTempo, makeItem } from './fake';
+import { Settings } from '../settings';
+
+function settings() {
+  const m = new Map<string, string>();
+  return new Settings({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) });
+}
 
 const ev = (title: string) => ({ v: 1, title, tags: [], start: '2026-12-17T10:00', end: '2026-12-17T11:00', tz: 'UTC' });
 
@@ -20,7 +26,7 @@ describe('CalendarStore', () => {
     const b = group('b');
     a.g.merge([makeItem(1, 1, ev('A')), makeItem(2, 1, ev('gone'), true)]);
     b.g.merge([makeItem(3, 1, ev('B')), makeItem(4, 1, { v: 9 })]);
-    const cal = new CalendarStore([a.g, b.g], 'UTC');
+    const cal = new CalendarStore([a.g, b.g], 'UTC', settings());
     const events = get(cal.events);
     expect(events.map((e) => [e.groupId, e.event.title]).sort()).toEqual([
       ['a', 'A'],
@@ -31,11 +37,11 @@ describe('CalendarStore', () => {
   it('watch reads the range buckets on refresh in each group', async () => {
     const a = group('a');
     const b = group('b');
-    const cal = new CalendarStore([a.g, b.g], 'UTC');
+    const cal = new CalendarStore([a.g, b.g], 'UTC', settings());
     const stop = cal.watch();
     await cal.setRange(Temporal.PlainDate.from('2026-11-30'), Temporal.PlainDate.from('2027-01-04'));
     expect(a.fake.bucketReads.slice(0, 4)).toEqual(['event.2026-11', 'event.2026-12', 'event.2027-01', 'event.repeating']);
-    expect(b.fake.bucketReads.length).toBe(5);
+    expect(b.fake.bucketReads.length).toBe(14);
     expect(cal.group('b')).toBe(b.g);
     stop();
   });
@@ -46,7 +52,7 @@ describe('CalendarStore repeating events', () => {
 
   it('setRange loads the repeating bucket', async () => {
     const a = group('a');
-    const cal = new CalendarStore([a.g], 'UTC');
+    const cal = new CalendarStore([a.g], 'UTC', settings());
     cal.watch();
     await cal.setRange(Temporal.PlainDate.from('2026-12-16'), Temporal.PlainDate.from('2026-12-18'));
     expect(a.fake.bucketReads).toContain('event.repeating');
@@ -55,7 +61,7 @@ describe('CalendarStore repeating events', () => {
   it('a daily event shows once per day in the range', async () => {
     const a = group('a');
     a.g.merge([makeItem(1, 1, daily)]);
-    const cal = new CalendarStore([a.g], 'UTC');
+    const cal = new CalendarStore([a.g], 'UTC', settings());
     cal.watch();
     await cal.setRange(Temporal.PlainDate.from('2026-12-17'), Temporal.PlainDate.from('2026-12-19'));
     const shown = get(cal.events);
@@ -70,7 +76,7 @@ describe('CalendarStore repeating events', () => {
   it('a bad rrule shows one occurrence', async () => {
     const a = group('a');
     a.g.merge([makeItem(1, 1, { ...daily, start: '2026-12-17T10:00', end: '2026-12-17T10:15', rrule: 'FREQ=NOPE' })]);
-    const cal = new CalendarStore([a.g], 'UTC');
+    const cal = new CalendarStore([a.g], 'UTC', settings());
     cal.watch();
     await cal.setRange(Temporal.PlainDate.from('2026-12-17'), Temporal.PlainDate.from('2026-12-19'));
     expect(get(cal.events).length).toBe(1);
@@ -83,7 +89,7 @@ describe('CalendarStore answers', () => {
     const event = makeItem(1, 1, ev('Review'));
     a.g.merge([event]);
     await a.g.respond(event, 'declined');
-    const cal = new CalendarStore([a.g], 'UTC');
+    const cal = new CalendarStore([a.g], 'UTC', settings());
     cal.watch();
     await cal.setRange(Temporal.PlainDate.from('2026-12-16'), Temporal.PlainDate.from('2026-12-18'));
     const shown = get(cal.events);
@@ -104,7 +110,7 @@ describe('CalendarStore invitations', () => {
     const mine = makeItem(4, 1, { ...ev('Mine'), everyone: true });
     mine.record.creator = me;
     a.g.merge([invitedItem, everyone, other, mine]);
-    const cal = new CalendarStore([a.g], 'UTC');
+    const cal = new CalendarStore([a.g], 'UTC', settings());
     cal.watch();
     await cal.setRange(Temporal.PlainDate.from('2026-12-16'), Temporal.PlainDate.from('2026-12-18'));
     const invited = Object.fromEntries(get(cal.events).map((ci) => [ci.event.title, ci.invited]));
@@ -115,7 +121,7 @@ describe('CalendarStore invitations', () => {
 describe('CalendarStore range at month edges', () => {
   it('also reads the next UTC month for a range that ends on the last day of a month', async () => {
     const a = group('a');
-    const cal = new CalendarStore([a.g], 'America/New_York');
+    const cal = new CalendarStore([a.g], 'America/New_York', settings());
     cal.watch();
     await cal.setRange(Temporal.PlainDate.from('2027-01-25'), Temporal.PlainDate.from('2027-01-31'));
     expect(a.fake.bucketReads.slice(0, 3)).toEqual(['event.2027-01', 'event.2027-02', 'event.repeating']);
@@ -123,9 +129,69 @@ describe('CalendarStore range at month edges', () => {
 
   it('also reads the previous UTC month for a range that starts on the first day of a month', async () => {
     const a = group('a');
-    const cal = new CalendarStore([a.g], 'Europe/Berlin');
+    const cal = new CalendarStore([a.g], 'Europe/Berlin', settings());
     cal.watch();
     await cal.setRange(Temporal.PlainDate.from('2027-03-01'), Temporal.PlainDate.from('2027-03-07'));
     expect(a.fake.bucketReads.slice(0, 3)).toEqual(['event.2027-02', 'event.2027-03', 'event.repeating']);
+  });
+});
+
+describe('CalendarStore busy and hidden', () => {
+  it('the events store drops the events of a hidden group, and shows them again after a toggle', () => {
+    const a = group('a');
+    const b = group('b');
+    a.g.merge([makeItem(1, 1, ev('A'))]);
+    b.g.merge([makeItem(3, 1, ev('B'))]);
+    const s = settings();
+    const cal = new CalendarStore([a.g, b.g], 'UTC', s);
+    expect(cal.settings).toBe(s);
+    const titles = () => get(cal.events).map((e) => e.event.title).sort();
+    expect(titles()).toEqual(['A', 'B']);
+    s.toggleGroup('a');
+    expect(titles()).toEqual(['B']);
+    s.togglePerson(encodeHashToBase64(new Uint8Array(39).fill(3)));
+    expect(titles()).toEqual([]);
+    s.toggleGroup('a');
+    s.togglePerson(encodeHashToBase64(new Uint8Array(39).fill(3)));
+    expect(titles()).toEqual(['A', 'B']);
+  });
+
+  it('watch reads the busy and block buckets of the range', async () => {
+    const a = group('a');
+    const cal = new CalendarStore([a.g], 'UTC', settings());
+    const stop = cal.watch();
+    await cal.setRange(Temporal.PlainDate.from('2026-12-07'), Temporal.PlainDate.from('2026-12-13'));
+    const me = encodeHashToBase64(a.fake.myPubKey);
+    expect(a.fake.bucketReads).toEqual(expect.arrayContaining([
+      'event.2026-12', 'event.repeating', 'busy.2026-12', 'busy.repeating', 'block.2026-12', 'block.repeating', `block.${me}`,
+    ]));
+    stop();
+  });
+
+  it('boxes, bands and outside come from the items of the range, and a hidden group drops its boxes', async () => {
+    const a = group('a');
+    const me = a.fake.myPubKey;
+    const t = { start: '2026-12-08T10:00', end: '2026-12-08T11:00', tz: 'UTC' };
+    const busy = makeItem(2, 1, { v: 1, ...t, level: 'absolute', source: 's' });
+    busy.record.kind = 'busy';
+    const block = makeItem(3, 1, { v: 1, ...t, level: 'absolute', category: 'Trip' });
+    block.record.kind = 'block';
+    block.record.creator = me;
+    const hours = makeItem(4, 1, { v: 1, ...t, level: 'prefer-not', category: 'working-hours' });
+    hours.record.kind = 'block';
+    hours.record.creator = me;
+    a.g.merge([busy, block, hours]);
+    const s = settings();
+    const cal = new CalendarStore([a.g], 'UTC', s);
+    expect(get(cal.boxes)).toEqual([]);
+    expect(get(cal.outside)).toEqual([]);
+    cal.watch();
+    await cal.setRange(Temporal.PlainDate.from('2026-12-08'), Temporal.PlainDate.from('2026-12-08'));
+    expect(get(cal.boxes).map((x) => x.item.root[0])).toEqual([2]);
+    expect(get(cal.bands).map((x) => x.label)).toEqual(['Trip']);
+    expect(get(cal.outside).length).toBe(2);
+    s.toggleGroup('a');
+    expect(get(cal.boxes)).toEqual([]);
+    expect(get(cal.bands)).toEqual([]);
   });
 });

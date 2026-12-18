@@ -20,6 +20,7 @@ import { TempoClient } from '../tempo/client';
 import type { Statuses } from '../store/presence';
 import { GroupStore, type Directory } from '../store/group-store';
 import { CalendarStore, GROUP_COLORS } from '../store/calendar-store';
+import { Settings } from '../settings';
 
 export interface CellInfoNormalized {
   originalDnaHash: Uint8Array;
@@ -118,7 +119,7 @@ export class CloneManagerStore {
           directoryOf(profilesClient),
         );
         const viewerTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-        return new TempoStore(profilesStore, $activeDnaHash, new CalendarStore([group], viewerTz));
+        return new TempoStore(profilesStore, $activeDnaHash, new CalendarStore([group], viewerTz, new Settings(localStorage)));
       },
     );
   }

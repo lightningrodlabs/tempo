@@ -39,7 +39,7 @@
   /** The last peer status Moss reported. */
   let peerStatus: Statuses | undefined;
   let stopPresence: (() => void) | undefined;
-  /** The device settings. Task 5 passes this to the CalendarStore. */
+  /** The device settings, shared by the CalendarStore and BusySync. */
   let settings: Settings | undefined;
   /** Stops the busy copy of the cross-group view. */
   let stopBusy: (() => void) | undefined;
@@ -85,6 +85,7 @@
               ),
           ),
           viewerTz,
+          settings,
         );
         if (info.type !== 'applet-view' && mossCalendar.groups.length > 1) {
           stopBusy = new BusySync(mossCalendar.groups, settings).start();
