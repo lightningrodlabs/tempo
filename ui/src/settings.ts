@@ -93,12 +93,17 @@ export class Settings {
     this.write(K_HOME, JSON.stringify(id))
   }
 
+  private memorySalt: string | undefined
+
   salt(): string {
     const v = this.readJson(K_SALT)
     if (typeof v === 'string' && /^[0-9a-f]{32}$/.test(v)) return v
-    const bytes = crypto.getRandomValues(new Uint8Array(16))
-    const s = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
-    this.write(K_SALT, JSON.stringify(s))
-    return s
+    if (!this.memorySalt) {
+      const bytes = crypto.getRandomValues(new Uint8Array(16))
+      this.memorySalt = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+    }
+    // Kept in memory too, so a storage that cannot be written does not give a new salt on each call.
+    this.write(K_SALT, JSON.stringify(this.memorySalt))
+    return this.memorySalt
   }
 }

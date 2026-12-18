@@ -13,7 +13,7 @@
   import type { EventContent } from '../event/model';
   import { formFromRule, ruleForSave, type RepeatForm } from '../event/repeat-form';
   import { levelOf, newBlock, parseBlock, serializeTimed, type BlockContent } from '../busy/model';
-  import { eventFrom, saveBlock } from '../busy/save';
+  import { eventFrom, levelToSave, saveBlock } from '../busy/save';
   import WhenField from './WhenField.svelte';
   import DialogLayout from './DialogLayout.svelte';
 
@@ -26,7 +26,8 @@
   const zones: string[] = (Intl as any).supportedValuesOf?.('timeZone') ?? [viewerTz];
 
   let event: EventContent = eventFrom(draft.block, viewerTz);
-  let level = levelOf(draft.block.level);
+  let chosen: string | undefined;
+  $: level = chosen ?? levelOf(draft.block.level);
   let category = draft.block.category;
   let repeat: RepeatForm = formFromRule(event.rrule, event);
   let saving = false;
@@ -37,10 +38,10 @@
   $: provisional = !!item?.provisional;
 
   /** The block of the fields, with the fields of the draft that the form does not edit. */
-  function build(event: EventContent, repeat: RepeatForm, level: string, category: string): BlockContent {
+  function build(event: EventContent, repeat: RepeatForm, chosen: string | undefined, category: string): BlockContent {
     const { start, end, tz, allDay, rrule, exdates, ...rest } = draft.block;
     const time = newBlock({ ...event, rrule: ruleForSave(repeat, event) });
-    return { ...rest, ...time, level, category: category.trim() };
+    return { ...rest, ...time, level: levelToSave(draft.block.level, chosen), category: category.trim() };
   }
 
   /** The block that the form holds now. */
@@ -48,12 +49,12 @@
     return block;
   }
 
-  $: block = build(event, repeat, level, category);
+  $: block = build(event, repeat, chosen, category);
   $: valid = parseBlock(serializeTimed(block)) !== undefined;
 
   const value = (e: Event) => (e.target as HTMLInputElement).value;
   const setName = (e: Event) => (category = value(e));
-  const setLevel = (e: Event) => (level = levelOf(value(e)));
+  const setLevel = (e: Event) => (chosen = levelOf(value(e)));
   const setTz = (e: Event) => (event.tz = value(e));
 
   /** Moves a node to the body, so a transform on the dialog panel cannot move it. */

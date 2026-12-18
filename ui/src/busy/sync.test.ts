@@ -219,4 +219,16 @@ describe('BusySync', () => {
     quiet.mockRestore();
     expect(busyOf(gs[1].fake)).toHaveLength(1);
   });
+
+  it('stop while the first read is pending leads to no writes and no deletes', async () => {
+    const { gs, sync } = setup();
+    gs[0].fake.buckets.set('event.2026-12', [myEvent(gs[0].fake, 5)]);
+    const stop = sync.start();
+    stop();
+    await settle(10);
+    await sync.run();
+    expect(busyOf(gs[1].fake)).toHaveLength(0);
+    expect(gs[1].fake.deleted).toHaveLength(0);
+    expect(gs[0].fake.deleted).toHaveLength(0);
+  });
 });

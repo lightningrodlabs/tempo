@@ -20,3 +20,8 @@ export function eventFrom(block: BlockContent, tz: string): EventContent {
   if (!block.allDay && e.tz === undefined) e.tz = tz;
   return e;
 }
+
+/** The level text to store. A level that this client does not know stays unless the person chose another. */
+export function levelToSave(stored: string, chosen: string | undefined): string {
+  return chosen ?? stored;
+}

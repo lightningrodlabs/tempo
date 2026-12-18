@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { encodeHashToBase64 } from '@holochain/client';
-import { eventFrom, saveBlock } from './save';
+import { eventFrom, levelToSave, saveBlock } from './save';
 import { parseBlock, recordBuckets, type BlockContent } from './model';
 import { GroupStore } from '../store/group-store';
 import { FakeTempo } from '../store/fake';
@@ -48,5 +48,16 @@ describe('eventFrom', () => {
     const { tz: _t, ...noTz } = block;
     expect(eventFrom(noTz, 'UTC').tz).toBe('UTC');
     expect(eventFrom({ ...noTz, start: '2027-03-01', end: '2027-03-02', allDay: true }, 'UTC').tz).toBeUndefined();
+  });
+});
+
+describe('levelToSave', () => {
+  it('keeps the stored text when the person did not change the level', () => {
+    expect(levelToSave('maybe', undefined)).toBe('maybe');
+    expect(levelToSave('tentative', undefined)).toBe('tentative');
+  });
+  it('writes the chosen level when the person changed it', () => {
+    expect(levelToSave('maybe', 'prefer-not')).toBe('prefer-not');
+    expect(levelToSave('absolute', 'tentative')).toBe('tentative');
   });
 });

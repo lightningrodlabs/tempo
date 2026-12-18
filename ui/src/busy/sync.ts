@@ -17,7 +17,7 @@ export class BusySync {
   private running = false;
   private again = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
-  private stopped = true;
+  private stopped = false;
   private watching: (() => void)[] = [];
 
   constructor(
@@ -78,6 +78,7 @@ export class BusySync {
   /** Reads first if an earlier read failed, then runs. */
   private async pass(): Promise<void> {
     if (!this.loaded) await this.load();
+    if (this.stopped) return;
     await this.run();
   }
 
@@ -88,12 +89,13 @@ export class BusySync {
     const results = await Promise.allSettled(this.groups.map((g) => g.refresh()));
     temp.forEach((u) => u());
     for (const r of results) if (r.status === 'rejected') console.warn('[Tempo] busy sync read failed', r.reason);
-    this.loaded = results.every((r) => r.status === 'fulfilled');
+    // A stop releases waiting reads without reading, so nothing was read then.
+    this.loaded = !this.stopped && results.every((r) => r.status === 'fulfilled');
   }
 
   /** One pass over every group. Does nothing before a successful `load`. */
   async run(): Promise<void> {
-    if (this.groups.length < 2 || !this.loaded) return;
+    if (this.groups.length < 2 || !this.loaded || this.stopped) return;
     if (this.running) {
       this.again = true;
       return;

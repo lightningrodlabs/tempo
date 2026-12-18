@@ -60,4 +60,10 @@ describe('Settings', () => {
     expect(new Settings(st).salt()).toBe(a)
     expect(JSON.parse(st.m.get('tempo.busySalt')!)).toBe(a)
   })
+
+  it('the salt stays the same when storage cannot be written', () => {
+    const st = { getItem: () => null, setItem: () => { throw new Error('full') } }
+    const s = new Settings(st)
+    expect(s.salt()).toBe(s.salt())
+  })
 })
