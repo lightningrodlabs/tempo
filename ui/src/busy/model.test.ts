@@ -20,8 +20,8 @@ describe('block and busy content', () => {
   });
 
   it('keeps unknown fields on serialize', () => {
-    const b = parseBlock(JSON.stringify({ ...timed, extra: 1 }))!;
-    const out = JSON.parse(serializeTimed({ ...b, level: 'tentative' }, JSON.stringify({ ...timed, extra: 1 })));
+    const next = { v: 1 as const, level: 'tentative', category: 'working-hours', start: timed.start, end: timed.end, tz: timed.tz };
+    const out = JSON.parse(serializeTimed(next, JSON.stringify({ ...timed, extra: 1 })));
     expect(out.extra).toBe(1);
     expect(out.level).toBe('tentative');
   });
