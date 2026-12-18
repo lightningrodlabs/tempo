@@ -191,6 +191,9 @@ Buckets are plain text made by the UI:
   need them for every visible event. (Added in phase 2.)
 - `successor.<old root>`: a link from the old record to each record that
   replaces it. See "Event identity". (Added in phase 2b.)
+- `block.<agent key>` and `busy.<agent key>`: for each block and each busy
+  record, under its author. A person reads all of their own blocks and busy
+  copies in one call. (Added in phase 3.)
 
 When an item moves to another month, the editor adds the new bucket. Old
 bucket links stay. The UI filters each record by its real dates, so a stale
@@ -272,6 +275,10 @@ added. `category` is free text. `working-hours` is the category for working
 hours, and it means that the time outside it is blocked. A person writes a
 block in any one group, for example "Me". The busy copy carries it to the
 other groups.
+A block uses the time fields of an event, so it can also be an all-day block
+with `allDay: true` and no zone. `exdates` removes occurrences. The UI shows
+`category` as the name of the block. Working hours are one record for each
+weekday, with a weekly rule and the level `prefer-not`. (Added in phase 3.)
 
 `busy`: the copy of a person's time from another group. `{ start, end, tz,
 rrule?, level, outside?, source, group? }`. A copy of an event has level
@@ -281,6 +288,9 @@ hours: the time outside it is blocked. The category is not copied. `source` is a
 writer can find and update its own copies. Other people must not be able to
 derive the source event from it. `group` is the name of the source group. If
 the person turns that setting on, `group` is present.
+A busy record uses the time fields of an event, with `allDay` and `exdates`.
+(Added in phase 3.) A copy of a block or of working hours has the level of
+its source.
 
 ### Time zones
 
@@ -363,6 +373,72 @@ person, in G: their events (created, or invited and not declined), their
 `busy` records and their `block` records. It shows the result as one lane per
 person and suggests free slots.
 
+### Blocked time, busy copy and find a time on screen
+
+Added on 2026-12-18 for phase 3. Eric approved the layout.
+
+Settings on the device. The UI keeps these in local storage: the hidden
+groups and people, the two busy settings of each group, the home group for
+blocks, and a random salt. The home group is the first group by default.
+
+Blocked time.
+
+- The dialog for a new item has a switch at the top: "Event" or "Blocked
+  time". A block has a name (the category), a level, and the time and repeat
+  fields of an event. It has no people, location or tags.
+- A change or a delete of a repeating block applies to the whole series.
+- The calendar draws the viewer's own blocks as hatched bands behind the
+  events. It shades the time outside the viewer's working hours lightly.
+- A "My time" button in the toolbar opens the "My time" dialog. It holds the
+  working hours as one row for each weekday, the list of the viewer's blocks,
+  and the busy settings of each group.
+
+Busy copy.
+
+- The copy covers the events from today to 90 days ahead, each repeating
+  event, and each block. It skips all-day events and past items.
+- A repeating event becomes one busy record with the same rule. An occurrence
+  that the person declined becomes an entry in `exdates`. An occurrence with
+  its own time becomes an entry in `exdates` and one single busy record.
+- `source` is a SHA-256 hash of the salt, the source group, the source root
+  and the occurrence. A device without the salt makes a new one. The next
+  run then replaces every copy.
+- The run starts only after one read of every group succeeded. So a failed
+  read never deletes copies. The run uses confirmed items only.
+- If two records of the viewer have the same `source`, the run keeps the
+  oldest and deletes the others.
+- In each group, the calendar shows the busy records and the blocks of other
+  people as grey boxes named after the person. Absolute time is solid.
+  Tentative and prefer-not time is lighter. Nobody can open, drag or resize
+  a box. The calendar does not draw the working hours of other people.
+- The merged view does not show the viewer's own busy copies, because it
+  shows the source events. The view of one group draws them as bands, like
+  the viewer's blocks.
+
+Visibility toggles.
+
+- Each group chip in the toolbar is a toggle. A "People" button opens a list
+  of the members of all groups, with one checkbox for each person.
+- A hidden group hides everything of that group. A hidden person hides the
+  events that the person created, and their busy boxes.
+
+Find a time.
+
+- The people column of the event form has a "Find a time" button for a timed
+  event. It replaces the column with one lane for each invited person, and
+  one for the viewer. At most 20 lanes show.
+- The lanes show one day from 08:00 to 20:00 in the viewer's zone. The first
+  day is the day of the event. Arrows move one day.
+- A lane holds the person's time in the group: events that they created or
+  did not decline, busy records and blocks. The time outside a person's
+  working hours counts as prefer-not. All-day events do not count. All-day
+  blocks count.
+- The UI suggests slots of the event's length, on a 30 minute grid, in the
+  three days from the day of the event. A slot that touches absolute time in
+  any lane is never suggested. Clear slots come first, then slots that touch
+  only tentative or prefer-not time. At most 6 show. A click on a slot sets
+  the time of the event.
+
 ### Notifications
 
 - "You are scheduled": when the UI sees an event with the viewer in
@@ -422,8 +498,6 @@ Each phase gets its own implementation plan.
 - The libraries for RRULE expansion and for iCalendar files.
 - Whether Schedule-X plugins cover drag, resize and repeat display, or the
   UI must do part of it.
-- The layout of the find-a-time screen and the settings.
-- The exact form of `busy.source`.
 - Whether to move the UI from Svelte 4 to Svelte 5. If nothing blocks,
   stay on Svelte 4.
 
