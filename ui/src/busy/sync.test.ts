@@ -46,8 +46,25 @@ async function load(sync: BusySync) {
   await p;
 }
 
+/** Advances the fake clock and yields to real async work (crypto) until `done()` holds. */
+async function until(done: () => boolean, steps = 400) {
+  for (let i = 0; i < steps && !done(); i++) {
+    await vi.advanceTimersByTimeAsync(500);
+    await new Promise<void>((r) => setImmediate(r));
+  }
+  expect(done()).toBe(true);
+}
+
+/** Lets pending timers and real async work settle for a few steps. */
+async function settle(steps = 20) {
+  for (let i = 0; i < steps; i++) {
+    await vi.advanceTimersByTimeAsync(1000);
+    await new Promise<void>((r) => setImmediate(r));
+  }
+}
+
 beforeEach(() => {
-  vi.useFakeTimers();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -167,11 +184,12 @@ describe('BusySync', () => {
       return real(input);
     };
     const stop = sync.start();
-    await vi.advanceTimersByTimeAsync(2000);
+    await until(() => open === 1);
     settings.setBusy('A', { share: true, showGroup: true });
-    await vi.advanceTimersByTimeAsync(6000);
+    await settle(10);
     release();
-    await vi.advanceTimersByTimeAsync(20000);
+    await until(() => busyOf(gs[1].fake).length === 1);
+    await settle();
     stop();
     expect(most).toBe(1);
     expect(busyOf(gs[1].fake)).toHaveLength(1);
@@ -188,11 +206,12 @@ describe('BusySync', () => {
     };
     const quiet = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const stop = sync.start();
-    await vi.advanceTimersByTimeAsync(3000);
+    await until(() => quiet.mock.calls.length > 0);
+    await settle(5);
     expect(busyOf(gs[1].fake)).toHaveLength(0);
     fail = false;
     settings.setBusy('B', { share: true, showGroup: false });
-    await vi.advanceTimersByTimeAsync(10000);
+    await until(() => busyOf(gs[1].fake).length === 1);
     stop();
     quiet.mockRestore();
     expect(busyOf(gs[1].fake)).toHaveLength(1);
