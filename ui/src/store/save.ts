@@ -6,6 +6,9 @@ import { isRepeating } from '../event/repeat';
 import { planDelete, planEdit, type Scope } from '../event/scope';
 import { changedSince, currentItem, type GroupStore } from './group-store';
 
+/** The localStorage key of the group of the last new event. */
+export const LAST_GROUP = 'tempo.lastGroup';
+
 export const CHANGED = 'Someone changed this event while you edited it. Close it and open it again to see the change.';
 
 export type Change =

@@ -6,6 +6,7 @@
 <script lang="ts">
   import { decodeHashFromBase64, encodeHashToBase64, type AgentPubKey } from '@holochain/client';
   import '@shoelace-style/shoelace/dist/components/input/input.js';
+  import '@shoelace-style/shoelace/dist/components/popup/popup.js';
   import type SlInput from '@shoelace-style/shoelace/dist/components/input/input.js';
   import type { GroupStore } from '../store/group-store';
   import type { Item } from '../tempo/client';
@@ -260,14 +261,17 @@
     <div class="add">
       <sl-input bind:this={input} size="small" placeholder="Add people…" value={query} on:sl-input={onInput}
         on:sl-focus={() => (open = true)} on:sl-blur={() => (open = false)} use:listKeys use:activeOption={activeId}></sl-input>
-      {#if showList}
-        <ul class="choices" id="{idBase}-list" role="listbox" aria-label="Add people">
-          {#each choices as c, i}
-            <li id="{idBase}-{i}" role="option" aria-selected={i === active} class:active={i === active} tabindex="-1"
-              on:mousedown|preventDefault={() => pick(c)}>{choiceText(c)}</li>
-          {/each}
-        </ul>
-      {/if}
+      <!-- The choices float over the dialog, so they do not grow its scroll area. -->
+      <sl-popup class="popup" anchor={input} active={showList} placement="bottom-start" strategy="fixed" distance={2} sync="width" flip>
+        {#if showList}
+          <ul class="choices" id="{idBase}-list" role="listbox" aria-label="Add people">
+            {#each choices as c, i}
+              <li id="{idBase}-{i}" role="option" aria-selected={i === active} class:active={i === active} tabindex="-1"
+                on:mousedown|preventDefault={() => pick(c)}>{choiceText(c)}</li>
+            {/each}
+          </ul>
+        {/if}
+      </sl-popup>
     </div>
   {/if}
 </div>
@@ -331,16 +335,10 @@
   .remove:hover {
     color: #000;
   }
-  .add {
-    position: relative;
+  .popup::part(popup) {
+    z-index: var(--sl-z-index-dropdown);
   }
   .choices {
-    position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
-    z-index: 10;
-    margin-top: 2px;
     background: #fff;
     border: 1px solid #ccc;
     border-radius: 6px;

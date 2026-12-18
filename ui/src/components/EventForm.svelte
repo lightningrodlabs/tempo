@@ -5,12 +5,11 @@
   import '@shoelace-style/shoelace/dist/components/textarea/textarea.js';
   import '@shoelace-style/shoelace/dist/components/select/select.js';
   import '@shoelace-style/shoelace/dist/components/option/option.js';
-  import '@shoelace-style/shoelace/dist/components/details/details.js';
   import { encodeHashToBase64, type AgentPubKey } from '@holochain/client';
   import type { EditorDraft } from './EventDialog.svelte';
   import type { GroupStore } from '../store/group-store';
   import { currentItem } from '../store/group-store';
-  import { needsScope, saveChange, single, type Change } from '../store/save';
+  import { LAST_GROUP, needsScope, saveChange, single, type Change } from '../store/save';
   import { parseEvent, serializeEvent, type EventContent } from '../event/model';
   import { duplicateOf, remindersFrom, remindersText } from '../event/draft';
   import { isRepeating } from '../event/repeat';
@@ -24,12 +23,12 @@
   import AnswerBar from './AnswerBar.svelte';
   import PeopleList from './PeopleList.svelte';
   import ScopeDialog from './ScopeDialog.svelte';
+  import DialogLayout from './DialogLayout.svelte';
 
   export let group: GroupStore;
   export let draft: EditorDraft;
   export let viewerTz: string;
 
-  const LAST_GROUP = 'tempo.lastGroup';
   const dispatch = createEventDispatcher<{ close: void; duplicate: EditorDraft }>();
   const zones: string[] = (Intl as any).supportedValuesOf?.('timeZone') ?? [viewerTz];
 
@@ -51,9 +50,18 @@
   /** The revision the form opened, so a save can tell if someone changed the record since. */
   const opened = draft.mode === 'edit' ? draft.item.latest : undefined;
 
+  /** The group the people were chosen in. A new event moved to another group starts with no people. */
+  let peopleGroup = group;
+  $: if (group !== peopleGroup) {
+    peopleGroup = group;
+    people = [];
+  }
+
   $: items = group.items;
   /** The store's copy of the edited record. */
   $: item = draft.mode === 'edit' ? currentItem($items, draft.item) : undefined;
+  /** A change that is still arriving cannot be saved over. */
+  $: provisional = !!item?.provisional;
   /** Only the organizer (the creator of the record) can change the rule of an existing event. */
   $: ruleChangeable = draft.mode === 'new' || (!!item && encodeHashToBase64(item.record.creator) === encodeHashToBase64(group.client.myPubKey));
   /** Whether a save must replace the record, because the rule of a record never changes. */
@@ -76,6 +84,12 @@
   const setTz = (e: Event) => (event.tz = value(e));
   const setReminders = (e: Event) => (remindersInput = value(e));
   const setEdit = (e: Event) => (edit = value(e) as EditRule);
+
+  /** Moves a node to the body, so a transform on the dialog panel cannot move it. */
+  function portal(node: Element) {
+    document.body.appendChild(node);
+    return { destroy: () => node.remove() };
+  }
 
   /** Puts the footer in the dialog's footer slot. Set from script, as only a direct child may name a slot in markup. */
   function footer(node: Element) {
@@ -134,38 +148,28 @@
   }
 </script>
 
-<div class="title-row">
-  <sl-input class="title" size="large" label="Title" placeholder="Title" value={event.title} on:sl-input={setTitle}></sl-input>
-  <slot name="group" />
-</div>
-
-<div class="columns">
-  <div class="grid">
-    <div class="left">
-      <section>
-        <WhenField bind:event bind:repeat {viewerTz} />
-      </section>
-      <section>
-        <sl-input label="Location" value={event.location ?? ''} on:sl-input={setLocation}></sl-input>
-        <sl-textarea label="Description" rows="3" resize="auto" value={event.description ?? ''} on:sl-input={setDescription}></sl-textarea>
-        <div class="field">
-          <div class="label">Tags</div>
-          <TagsField bind:tags />
-        </div>
-      </section>
+<DialogLayout>
+  <svelte:fragment slot="title">
+    <sl-input class="title" size="large" label="Title" placeholder="Title" value={event.title} on:sl-input={setTitle}></sl-input>
+    <slot name="group" />
+  </svelte:fragment>
+  <WhenField slot="when" bind:event bind:repeat {viewerTz} />
+  <svelte:fragment slot="details">
+    <sl-input label="Location" value={event.location ?? ''} on:sl-input={setLocation}></sl-input>
+    <sl-textarea label="Description" rows="3" resize="auto" value={event.description ?? ''} on:sl-input={setDescription}></sl-textarea>
+    <div>
+      <div class="label">Tags</div>
+      <TagsField bind:tags />
     </div>
-    <div class="right">
-      {#if draft.mode === 'edit' && item}
-        <AnswerBar {group} {item} occurrence={repeating ? draft.occurrence : undefined} />
-      {/if}
-      <PeopleList {group} {item} occurrence={repeating && draft.mode === 'edit' ? draft.occurrence : undefined}
-        bind:people bind:everyone bind:external editable />
-    </div>
-  </div>
-</div>
-
-<sl-details class="more" summary="More">
-  <div class="more-fields">
+  </svelte:fragment>
+  <svelte:fragment slot="right">
+    {#if draft.mode === 'edit' && item}
+      <AnswerBar {group} {item} occurrence={repeating ? draft.occurrence : undefined} disabled={provisional} />
+    {/if}
+    <PeopleList {group} {item} occurrence={repeating && draft.mode === 'edit' ? draft.occurrence : undefined}
+      bind:people bind:everyone bind:external editable />
+  </svelte:fragment>
+  <svelte:fragment slot="more">
     {#if !event.allDay}
       <sl-select label="Time zone" value={event.tz} hoist on:sl-change={setTz}>
         {#each zones as zone}
@@ -183,16 +187,17 @@
     {:else}
       <div class="note">Who can change this: {ruleLabel(edit)}</div>
     {/if}
-  </div>
-</sl-details>
+  </svelte:fragment>
+</DialogLayout>
 
 <div class="footer" use:footer>
+  {#if provisional}<div class="note">This change is still arriving. You can edit it in a moment.</div>{/if}
   {#if repeating && ruleChanged}<div class="note">A change of who can change this applies to the whole series.</div>{/if}
   {#if error}<div class="error">{error}</div>{/if}
   <div class="buttons">
     {#if draft.mode === 'edit'}
       <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-      <sl-button variant="danger" outline disabled={saving} on:click={remove}>Delete</sl-button>
+      <sl-button variant="danger" outline disabled={saving || provisional} on:click={remove}>Delete</sl-button>
       <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
       <sl-button disabled={saving} on:click={duplicate}>Duplicate</sl-button>
     {/if}
@@ -200,20 +205,15 @@
     <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
     <sl-button on:click={() => dispatch('close')}>Cancel</sl-button>
     <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-    <sl-button variant="primary" disabled={!valid || saving} loading={saving} on:click={save}>Save</sl-button>
+    <sl-button variant="primary" disabled={!valid || saving || provisional} loading={saving} on:click={save}>Save</sl-button>
   </div>
 </div>
 
-<ScopeDialog open={!!asking} action={asking ?? 'edit'} on:choose={withScope} on:cancel={() => (asking = undefined)} />
+<div use:portal>
+  <ScopeDialog open={!!asking} action={asking ?? 'edit'} on:choose={withScope} on:cancel={() => (asking = undefined)} />
+</div>
 
 <style>
-  .title-row {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    padding-right: 2.5rem;
-    padding-bottom: 16px;
-  }
   .title {
     flex: 1;
     min-width: 0;
@@ -230,67 +230,9 @@
     font-size: 1.4rem;
     font-weight: 600;
   }
-  .columns {
-    container-type: inline-size;
-  }
-  .grid {
-    display: grid;
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-    gap: 24px;
-  }
-  .right {
-    border-left: 1px solid #e3e3e8;
-    padding-left: 24px;
-  }
-  @container (max-width: 40rem) {
-    .grid {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .right {
-      border-left: none;
-      padding-left: 0;
-      border-top: 1px solid #e3e3e8;
-      padding-top: 12px;
-    }
-  }
-  .left,
-  .right,
-  section {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    min-width: 0;
-  }
-  .left > section + section {
-    border-top: 1px solid #e3e3e8;
-    padding-top: 12px;
-  }
-  .right {
-    gap: 16px;
-  }
   .label {
     font-size: var(--sl-input-label-font-size-medium, 14px);
     margin-bottom: 4px;
-  }
-  .more {
-    display: block;
-    margin-top: 16px;
-    padding-top: 16px;
-    border-top: 1px solid #e3e3e8;
-  }
-  .more::part(base) {
-    border: none;
-  }
-  .more::part(header) {
-    padding: 0;
-  }
-  .more::part(content) {
-    padding: 12px 0 0;
-  }
-  .more-fields {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
   }
   .footer {
     display: flex;

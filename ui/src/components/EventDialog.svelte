@@ -13,12 +13,13 @@
   import { createEventDispatcher, onMount } from 'svelte';
   import '@shoelace-style/shoelace/dist/components/dialog/dialog.js';
   import '@shoelace-style/shoelace/dist/components/button/button.js';
+  import '@shoelace-style/shoelace/dist/components/icon-button/icon-button.js';
   import '@shoelace-style/shoelace/dist/components/select/select.js';
   import '@shoelace-style/shoelace/dist/components/option/option.js';
   import type { CalendarStore } from '../store/calendar-store';
   import { currentItem } from '../store/group-store';
-  import { single } from '../store/save';
-  import { mayEdit } from '../tempo/client';
+  import { LAST_GROUP, single } from '../store/save';
+  import { showsForm } from '../event/dialog-mode';
   import { duplicateOf } from '../event/draft';
   import { isRepeating } from '../event/repeat';
   import { formFromRule, ruleForSave } from '../event/repeat-form';
@@ -28,7 +29,6 @@
   export let calendar: CalendarStore;
   export let draft: EditorDraft;
 
-  const LAST_GROUP = 'tempo.lastGroup';
   const dispatch = createEventDispatcher<{ close: void; duplicate: EditorDraft }>();
 
   let dialog: any;
@@ -41,8 +41,12 @@
   /** The store's copy of the record, so a read that confirms it unlocks the form. */
   $: item = draft.mode === 'edit' ? currentItem($items, draft.item) : undefined;
   $: provisional = !!item?.provisional;
-  /** A person who cannot change the event sees it as text. */
-  $: viewOnly = !!item && (provisional || !mayEdit(item.record, group.client.myPubKey));
+  /**
+   * A person who cannot change the event sees it as text. The switch goes from the view to the form only,
+   * so a peer's change does not close a form with typed changes.
+   */
+  let formShown = false;
+  $: formShown = showsForm(formShown, item, group.client.myPubKey);
   $: occurrence = draft.mode === 'edit' && isRepeating(draft.series) ? draft.occurrence : undefined;
 
   onMount(() => dialog.show());
@@ -57,7 +61,7 @@
 
   /** The form closes only by its buttons, so a click beside it does not lose the changes. */
   function onRequestClose(e: CustomEvent<{ source: string }>) {
-    if (e.target === dialog && e.detail.source === 'overlay' && !viewOnly) e.preventDefault();
+    if (e.target === dialog && e.detail.source === 'overlay' && formShown) e.preventDefault();
   }
 
   /** A new event starts with the title. */
@@ -92,9 +96,10 @@
   on:sl-after-hide={afterHide}
   on:sl-initial-focus={initialFocus}
 >
-  <button type="button" class="close" aria-label="Close" on:click={close}>✕</button>
+  <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
+  <sl-icon-button class="close" library="system" name="x-lg" label="Close" on:click={close}></sl-icon-button>
 
-  {#if viewOnly && item}
+  {#if !formShown && item}
     <EventView {group} {item} {occurrence} event={draft.event} viewerTz={calendar.viewerTz} />
     <div slot="footer" class="footer">
       {#if provisional}<div class="note">This change is still arriving. You can edit it in a moment.</div>{/if}
@@ -130,18 +135,7 @@
     top: 12px;
     right: 12px;
     z-index: 1;
-    width: 32px;
-    height: 32px;
-    border: none;
-    border-radius: 50%;
-    background: none;
-    color: #666;
-    font-size: 16px;
-    cursor: pointer;
-  }
-  .close:hover {
-    background: #f0f0f4;
-    color: #000;
+    font-size: 1.1rem;
   }
   .group {
     width: 12rem;
