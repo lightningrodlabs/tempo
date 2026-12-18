@@ -152,6 +152,12 @@ describe('replacements', () => {
     expect(plan([c], DAY_BEFORE, [`invite.${encodeHashToBase64(a.root)}`])).toEqual([]);
   });
 
+  it('a split part carries the keys of its earlier roots, so the old series does not notify later', () => {
+    const a = event({});
+    const c = event({ splitFrom: encodeHashToBase64(a.root), answerRoots: [encodeHashToBase64(a.root)] });
+    expect(plan([c], DAY_BEFORE)[0].keys).toEqual([`invite.${encodeHashToBase64(c.root)}`, `invite.${encodeHashToBase64(a.root)}`]);
+  });
+
   it('a reminder already sent for A is not sent again for its replacement C', () => {
     const a = event({}, { creator: me });
     const c = event({ answerRoots: [encodeHashToBase64(a.root)] }, { creator: me });

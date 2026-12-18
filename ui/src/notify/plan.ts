@@ -8,6 +8,8 @@ import { responsesOf, rootsOf, statusOf } from '../event/response';
 
 export interface Planned {
   key: string;
+  /** The key for each root of the item. All go in the sent log, so an earlier record does not notify later. */
+  keys: string[];
   notification: FrameNotification;
 }
 
@@ -51,7 +53,7 @@ export function planNotifications({ items, me, now, sent, groupName, tz }: PlanI
     const keys = roots.map((r) => `${prefix}${r}${suffix}`);
     if (keys.some((k) => sent.has(k) || planned.has(k))) return;
     keys.forEach((k) => planned.add(k));
-    out.push({ key: keys[0], notification: { icon_src: undefined, ...notification } });
+    out.push({ key: keys[0], keys, notification: { icon_src: undefined, ...notification } });
   };
   const responses = items.filter((i) => i.record.kind === 'response');
 

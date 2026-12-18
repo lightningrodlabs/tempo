@@ -55,7 +55,7 @@ export class Notifier {
     });
     const first = this.sent.isNew();
     // Each key goes in the log before the call, so a failed or repeated call never sends twice.
-    for (const p of planned) this.sent.add(p.key, now.epochMilliseconds);
+    for (const p of planned) p.keys.forEach((k) => this.sent.add(k, now.epochMilliseconds));
     if (first) this.sent.add('started', now.epochMilliseconds);
     // On the first run on this device, the invitations that already exist are not news.
     const send = planned.filter((p) => !(first && p.key.startsWith('invite.'))).map((p) => p.notification);
