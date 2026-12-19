@@ -62,6 +62,31 @@ describe('fromIcs', () => {
     expect(skipped).toBe(3);
   });
 
+  it('skips an event whose DTSTART cannot be read and keeps the others', () => {
+    const { events, skipped } = fromIcs(wrap(
+      vevent('DTSTART:garbage', 'DTEND:20270301T110000Z', 'SUMMARY:Bad'),
+      vevent('DTSTART:20270301T100000Z', 'DTEND:20270301T110000Z', 'SUMMARY:Good').replace('UID:u1', 'UID:u2'),
+    ), 'UTC');
+    expect(events.map((e) => e.title)).toEqual(['Good']);
+    expect(skipped).toBe(1);
+  });
+
+  it('skips an event whose DTEND has an unknown zone', () => {
+    const { events, skipped } = fromIcs(wrap(
+      vevent('DTSTART:20270301T100000Z', 'DTEND;TZID=Nowhere/Land:20270301T110000', 'SUMMARY:A'),
+    ), 'UTC');
+    expect(events).toEqual([]);
+    expect(skipped).toBe(1);
+  });
+
+  it('skips a series whose EXDATE has an unknown zone', () => {
+    const { events, skipped } = fromIcs(wrap(
+      vevent('DTSTART:20270301T100000Z', 'DTEND:20270301T110000Z', 'RRULE:FREQ=DAILY', 'EXDATE;TZID=Nowhere/Land:20270302T100000', 'SUMMARY:A'),
+    ), 'UTC');
+    expect(events).toEqual([]);
+    expect(skipped).toBe(1);
+  });
+
   it('drops a change without its series', () => {
     const { events, skipped } = fromIcs(wrap(
       vevent('DTSTART:20270302T100000Z', 'DTEND:20270302T110000Z', 'RECURRENCE-ID:20270302T100000Z', 'SUMMARY:X'),

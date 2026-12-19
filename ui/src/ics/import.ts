@@ -23,9 +23,14 @@ function wallOf(t: ICAL.Time, prop: ICAL.Property, deviceTz: string): Wall | und
   return isValidZone(tz) ? { value, tz, allDay: false } : undefined;
 }
 
+/** The times of every `name` property. A value that cannot be read throws. */
 const wallsOf = (vevent: ICAL.Component, name: string, deviceTz: string): Wall[] =>
   vevent.getAllProperties(name).flatMap((prop) =>
-    prop.getValues().map((v: unknown) => (v instanceof ICAL.Time ? wallOf(v, prop, deviceTz) : undefined)).filter((w): w is Wall => !!w),
+    prop.getValues().map((v: unknown) => {
+      const wall = v instanceof ICAL.Time ? wallOf(v, prop, deviceTz) : undefined;
+      if (!wall) throw new Error(`Unusable ${name}`);
+      return wall;
+    }),
   );
 
 /** `wall` as a wall time in `tz`. */
@@ -140,20 +145,28 @@ export function fromIcs(
       changes.push(vevent);
       continue;
     }
-    const e = toEvent(vevent, deviceTz);
-    if (e) events.push(e);
-    else skipped++;
+    try {
+      const e = toEvent(vevent, deviceTz);
+      if (e) events.push(e);
+      else skipped++;
+    } catch {
+      skipped++;
+    }
   }
   for (const vevent of changes) {
-    const uid = str(vevent, 'uid');
-    const series = events.find((e) => e.uid === uid && isRepeating(e));
-    const changed = toEvent(vevent, deviceTz);
-    const [id] = wallsOf(vevent, 'recurrence-id', deviceTz);
-    if (!series || !changed || !id || id.allDay !== !!series.allDay) continue;
-    const key = series.allDay ? id.value : inZone(id, series.tz!);
-    const base = occurrenceAt(series, key).event;
-    const override = diff(base, inSeriesZone(changed, series));
-    if (override) series.overrides = { ...series.overrides, [key]: override };
+    try {
+      const uid = str(vevent, 'uid');
+      const series = events.find((e) => e.uid === uid && isRepeating(e));
+      const changed = toEvent(vevent, deviceTz);
+      const [id] = wallsOf(vevent, 'recurrence-id', deviceTz);
+      if (!series || !changed || !id || id.allDay !== !!series.allDay) continue;
+      const key = series.allDay ? id.value : inZone(id, series.tz!);
+      const base = occurrenceAt(series, key).event;
+      const override = diff(base, inSeriesZone(changed, series));
+      if (override) series.overrides = { ...series.overrides, [key]: override };
+    } catch {
+      // A change that cannot be read is dropped.
+    }
   }
   const valid: EventContent[] = [];
   for (const e of events) {
