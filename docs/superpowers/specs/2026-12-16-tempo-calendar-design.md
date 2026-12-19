@@ -24,7 +24,8 @@ secondary screen.
    hours are one category of blocked time.
 8. A "busy" copy of your time into your other groups, without details.
 9. "Find a time" for a set of invited people.
-10. Toggles that show or hide other people's events, by group and by person.
+10. Toggles that show or hide events, by group and by person. The viewer can
+    also hide their own events.
 11. Free tags on events. Tags do the work of named calendars.
 12. Moss notifications: "you are scheduled" and reminders before an event.
 13. Live updates through signals.
@@ -336,12 +337,41 @@ often people change them. (Added after phase 2b.)
   event, a change of edit rule and a record that changed meanwhile. A drag
   or a resize in the calendar uses the same module.
 
+Added on 2026-12-19, after the phase 4 tests.
+
+- In the merged view, the group select of a new event or new blocked time
+  is in the header row, at the right end. Each group shows its Moss icon,
+  or its color dot when it has no icon. The select lists only the groups
+  that the filter shows. If the filter hides every group, it lists all.
+- The read-only view follows the store. A peer's change of the title, the
+  times, the location, the tags or the attachments shows at once.
+- One icon place in the footer shows the state of the record. The space is
+  always kept, so the dialog does not change size. A turning sync icon means
+  that a change is still arriving. Save and Delete wait for it. A warning
+  icon means that a peer changed or deleted the event while the form was
+  open. Each icon has hover text.
+- A save or a delete after a peer's change asks the person. "Save mine over
+  theirs" saves the form on the peer's newer record. A repeating change is
+  planned on the newer series, so the peer's other changes stay. "Discard
+  mine and show theirs" opens the form again on the newer record. For a
+  delete, the first choice is "Delete it anyway". If the peer deleted the
+  event, the only choice is to close it.
+- Two saves within the time a change takes to arrive still overwrite each
+  other without a question. "Later work" holds the merge of such changes.
+
 ### Merged view and single group view
 
 - Applet main view: the calendar of one group.
 - Cross-group main view: the merged calendar. It reads each instance in
   `renderInfo.applets`, and colors events by group. A new event needs a
   target group. The view remembers the last group used.
+- Each calendar of the merged view has the name of its group. If one group
+  has two Tempo instances, the name is "group · instance name".
+- The toolbar of one group's calendar has an "All groups" button at the
+  right end. It opens the merged view, with `weave.openCrossGroupMain`.
+  Moss passes the tool id as `appletBundleId` of the applet info.
+- The toolbar of the merged view has an "Open group" menu at the right end.
+  It lists every group with its icon. A choice opens that group's calendar.
 - Both views use the same components and the same store code. A store takes
   one cell client. The merged view holds one store per group.
 
@@ -349,7 +379,9 @@ often people change them. (Added after phase 2b.)
 
 The viewer can hide or show events by group and by person. One person has
 one toggle across groups, because the agent key is the same. The toggles are
-saved on the device. They change only the viewer's own screen.
+saved on the device. They change only the viewer's own screen. The filter
+also sets which groups a new event or an import can go into. It does not
+limit who can be invited.
 
 ### Busy copy
 
@@ -418,8 +450,12 @@ Busy copy.
 
 Visibility toggles.
 
-- Each group chip in the toolbar is a toggle. A "People" button opens a list
-  of the members of all groups, with one checkbox for each person.
+- One filter button with a funnel icon holds all the toggles. Its menu has a
+  "Groups" part, in the merged view only, and a "People" part. Each line is a
+  checkbox, and the menu stays open while the person changes them. A dot on
+  the icon shows that something is hidden. This replaced the group chips,
+  which had no room for more than two groups.
+- "You" is the first line of "People". The other members follow by name.
 - A hidden group hides everything of that group. A hidden person hides the
   events that the person created, and their busy boxes.
 
@@ -476,7 +512,8 @@ Links.
 - The toolbar has the Moss "Add to Pocket" button. It puts a view link for the
   current view and date into the pocket. In the merged view the link belongs
   to the home group. It opens that group's calendar.
-- The event view has the same button for the event link.
+- The event view has the same button for the event link. The form of a saved
+  event has it too, next to the title. A new event gets it after it is saved.
 - An event link opens the calendar at the event's date with the event dialog
   open. A view link opens the calendar at its view and date.
 - A creatable named "Event" opens the dialog for a new event. Moss gets the
@@ -533,6 +570,13 @@ Each phase gets its own implementation plan.
 - Vitest: repeat expansion, time zone conversion, busy copy reconcile, find a
   time, import and export. Keep that logic in plain TypeScript modules, as
   `../whatsnext/ui/src` does.
+- Component tests: Testing Library mounts a Svelte component in jsdom on the
+  fake store and acts like a person. The event dialog tests cover a save,
+  the arriving state, each choice after a peer's change, the read-only view
+  that follows a peer and the removal of the last attachment. The import
+  test imports an exported repeating event with a moved occurrence.
+  `ui/vitest.config.ts` builds on the app's Vite configuration, and
+  `ui/src/test/dom-shims.ts` adds the browser APIs that Shoelace needs.
 
 ## Left to the builder
 
