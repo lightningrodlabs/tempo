@@ -79,11 +79,13 @@
   {#if error}
     <div class="error">{error}</div>
   {:else}
+    {#if calendar.groups.length > 1}
       <sl-select label="Import into" value={groupId} hoist on:sl-change={setGroup}>
         {#each calendar.groups as g}
           <sl-option value={g.meta.id}>{g.meta.name}</sl-option>
         {/each}
       </sl-select>
+    {/if}
     {#if !events.length}
       {#if skipped}
         <p>{skipped} events could not be read</p>
