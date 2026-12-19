@@ -108,13 +108,15 @@
           stopBusy = new BusySync(mossCalendar.groups, settings).start();
         }
         if (info.type === 'applet-view' && !creatable) {
-          const weave = weaveClient;
-          const notifier = new Notifier(
-            mossCalendar.groups[0],
-            (n) => weave.notifyFrame(n),
-            new SentLog(localStorage, groups[0].meta.id),
-          );
-          stopNotifier = notifier.start();
+          if (view?.type === 'main') {
+            const weave = weaveClient;
+            const notifier = new Notifier(
+              mossCalendar.groups[0],
+              (n) => weave.notifyFrame(n),
+              new SentLog(localStorage, groups[0].meta.id),
+            );
+            stopNotifier = notifier.start();
+          }
           profilesStore = new ProfilesStore(groups[0].profiles, {
             avatarMode: 'avatar-optional',
             minNicknameLength: 3,

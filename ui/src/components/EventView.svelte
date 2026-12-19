@@ -69,7 +69,7 @@
     {#if event.tags.length}
       <div><div class="label">Tags</div><TagsField tags={event.tags} disabled /></div>
     {/if}
-    {#if moss && event.assets?.length}
+    {#if moss && walsOf(event).length}
       <div><div class="label">Attachments</div><wal-strip bind:this={strip} wide place="event"></wal-strip></div>
     {/if}
   </svelte:fragment>
