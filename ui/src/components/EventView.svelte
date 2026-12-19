@@ -106,4 +106,9 @@
     font-size: 13px;
     color: #555;
   }
+  /* The Moss pocket button sizes its icon in em and pads 7px: 10px text makes it 30px, the height of a small button. */
+  wal-to-pocket {
+    font-size: 10px;
+    line-height: 0;
+  }
 </style>

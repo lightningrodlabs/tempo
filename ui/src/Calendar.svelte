@@ -538,4 +538,9 @@
   .sx-wrapper :global(.sx-svelte-calendar-wrapper) {
     height: 100%;
   }
+  /* The Moss pocket button sizes its icon in em and pads 7px: 10px text makes it 30px, the height of a small button. */
+  wal-to-pocket {
+    font-size: 10px;
+    line-height: 0;
+  }
 </style>
