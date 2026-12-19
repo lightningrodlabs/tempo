@@ -44,7 +44,18 @@ export default defineConfig({
   },
   plugins: [svelte(), devLog()],
   resolve: {
-    dedupe: ['lit', '@lit/context', '@lit/localize', '@shoelace-style/shoelace', '@theweave/api'],
+    dedupe: [
+      'lit',
+      '@lit/context',
+      '@lit/localize',
+      '@shoelace-style/shoelace',
+      '@theweave/api',
+      '@holochain-open-dev/elements',
+      '@holochain-open-dev/profiles',
+      '@holochain-open-dev/stores',
+      '@holochain-open-dev/utils',
+      '@holochain/client',
+    ],
   },
   build: {
     minify: false
