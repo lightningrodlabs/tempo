@@ -1,6 +1,7 @@
 import { Temporal } from 'temporal-polyfill';
 import ICAL from 'ical.js';
 import type { EventContent } from '../event/model';
+import { occurrenceAt } from '../event/repeat';
 
 const dateTime = (s: string) => ICAL.Time.fromDateTimeString(Temporal.PlainDateTime.from(s).toString({ smallestUnit: 'second' }));
 const date = (s: string) => ICAL.Time.fromDateString(Temporal.PlainDate.from(s).toString());
@@ -13,9 +14,9 @@ function addTime(vevent: ICAL.Component, name: string, e: EventContent, value: s
   vevent.addProperty(prop);
 }
 
-function toVevent(e: EventContent, now: Temporal.Instant): ICAL.Component {
+function toVevent(e: EventContent, uid: string, now: Temporal.Instant): ICAL.Component {
   const vevent = new ICAL.Component('vevent');
-  vevent.addPropertyWithValue('uid', e.uid ?? crypto.randomUUID());
+  vevent.addPropertyWithValue('uid', uid);
   vevent.addPropertyWithValue(
     'dtstamp',
     ICAL.Time.fromDateTimeString(now.toString({ smallestUnit: 'second' })),
@@ -37,11 +38,28 @@ function toVevent(e: EventContent, now: Temporal.Instant): ICAL.Component {
   return vevent;
 }
 
+/** A VEVENT for one changed occurrence: same UID, RECURRENCE-ID at the occurrence key. */
+function toOverrideVevent(series: EventContent, key: string, uid: string, now: Temporal.Instant): ICAL.Component {
+  const { event } = occurrenceAt(series, key);
+  const { rrule, exdates, ...single } = event;
+  const vevent = toVevent(single, uid, now);
+  addTime(vevent, 'recurrence-id', series, key);
+  return vevent;
+}
+
 /** Writes events as an iCalendar (RFC 5545) document. No VTIMEZONE is included. */
 export function toIcs(events: EventContent[], now: Temporal.Instant): string {
   const cal = new ICAL.Component('vcalendar');
   cal.addPropertyWithValue('version', '2.0');
   cal.addPropertyWithValue('prodid', '-//Tempo//Calendar//EN');
-  for (const e of events) cal.addSubcomponent(toVevent(e, now));
+  for (const e of events) {
+    const uid = e.uid ?? crypto.randomUUID();
+    cal.addSubcomponent(toVevent(e, uid, now));
+    if (!e.rrule?.trim()) continue;
+    for (const key of Object.keys(e.overrides ?? {})) {
+      if (e.exdates?.includes(key)) continue;
+      cal.addSubcomponent(toOverrideVevent(e, key, uid, now));
+    }
+  }
   return cal.toString();
 }

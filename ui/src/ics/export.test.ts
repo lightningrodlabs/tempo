@@ -85,4 +85,50 @@ describe('toIcs', () => {
     const [v] = parse(toIcs([{ ...timed, tags: ['a,b', 'c'] }], now));
     expect(v.getFirstProperty('categories')!.getValues()).toEqual(['a,b', 'c']);
   });
+
+  describe('overrides', () => {
+    const series: EventContent = {
+      ...timed,
+      rrule: 'FREQ=WEEKLY;BYDAY=MO',
+      overrides: {
+        '2027-03-08T10:00': { start: '2027-03-08T14:00', end: '2027-03-08T14:30' },
+        '2027-03-15T10:00': { title: 'Retro', location: 'Lab' },
+        '2027-03-22T10:00': { title: 'Gone' },
+      },
+      exdates: ['2027-03-22T10:00'],
+    };
+
+    it('writes a moved occurrence as a RECURRENCE-ID VEVENT', () => {
+      const ics = toIcs([series], now);
+      expect(ics).toContain('RECURRENCE-ID;TZID=Europe/Berlin:20270308T100000');
+      const vs = parse(ics);
+      const moved = vs.find((v) => v.getFirstPropertyValue('recurrence-id')?.toString().startsWith('2027-03-08'))!;
+      expect(moved.getFirstPropertyValue('uid')).toBe('abc-123');
+      expect(moved.getFirstProperty('dtstart')!.getFirstValue().toString()).toBe('2027-03-08T14:00:00');
+      expect(moved.getFirstProperty('dtend')!.getFirstValue().toString()).toBe('2027-03-08T14:30:00');
+      expect(moved.getFirstPropertyValue('summary')).toBe('Standup');
+      expect(moved.getFirstProperty('rrule')).toBeNull();
+    });
+
+    it('writes a retitled occurrence with its own values', () => {
+      const vs = parse(toIcs([series], now));
+      const r = vs.find((v) => v.getFirstPropertyValue('recurrence-id')?.toString().startsWith('2027-03-15'))!;
+      expect(r.getFirstPropertyValue('summary')).toBe('Retro');
+      expect(r.getFirstPropertyValue('location')).toBe('Lab');
+      expect(r.getFirstProperty('dtstart')!.getFirstValue().toString()).toBe('2027-03-15T10:00:00');
+      expect(r.getFirstProperty('dtend')!.getFirstValue().toString()).toBe('2027-03-15T10:30:00');
+    });
+
+    it('skips overrides of removed dates', () => {
+      expect(parse(toIcs([series], now))).toHaveLength(3);
+    });
+
+    it('writes all-day overrides with VALUE=DATE', () => {
+      const ics = toIcs(
+        [{ ...timed, allDay: true, start: '2027-03-01', end: '2027-03-02', tz: undefined, rrule: 'FREQ=DAILY', overrides: { '2027-03-03': { title: 'X' } } }],
+        now,
+      );
+      expect(ics).toContain('RECURRENCE-ID;VALUE=DATE:20270303');
+    });
+  });
 });
