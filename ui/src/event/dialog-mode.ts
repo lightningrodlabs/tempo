@@ -1,5 +1,6 @@
 import type { AgentPubKey } from '@holochain/client';
 import { mayEdit, type Item } from '../tempo/client';
+import type { EditorDraft } from '../components/EventDialog.svelte';
 import type { EventContent } from './model';
 import { linkedEvent } from '../moss/open';
 
@@ -23,4 +24,12 @@ export function showsForm(shown: boolean, item: Item | undefined, me: AgentPubKe
  */
 export function shownEvent(item: Item | undefined, occurrence: string, opened: EventContent, viewerTz: string): EventContent {
   return (item && linkedEvent(item, occurrence, viewerTz)?.event) ?? opened;
+}
+
+/** The edit draft opened again on `item` as the store holds it now, dropping what was typed. Undefined when deleted. */
+export function reopened(draft: EditorDraft, item: Item, viewerTz: string): EditorDraft | undefined {
+  if (draft.mode !== 'edit') return undefined;
+  const found = linkedEvent(item, draft.occurrence, viewerTz);
+  if (!found) return undefined;
+  return { ...draft, item, event: found.event, occurrence: found.occurrence, series: found.series };
 }

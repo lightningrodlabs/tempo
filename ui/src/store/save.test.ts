@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GroupStore } from './group-store';
 import { FakeTempo, makeItem } from './fake';
-import { CHANGED, needsScope, saveChange, type Change } from './save';
+import { CHANGED, needsScope, rebase, saveChange, type Change } from './save';
 import type { EventContent } from '../event/model';
 
 const meta = { id: 'g1', name: 'Devs', color: '#123456' };
@@ -82,5 +82,33 @@ describe('saveChange', () => {
     expect(fake.updated.length).toBe(1);
     expect(JSON.parse(fake.updated[0].content).exdates).toContain('2026-12-18T10:00');
     expect(fake.deleted.length).toBe(0);
+  });
+});
+
+describe('rebase', () => {
+  it('moves an update onto the newer record, so it saves over it', async () => {
+    const { fake, g } = store();
+    const item = makeItem(1, 1, ev('A'));
+    const newer = { ...item, latest: new Uint8Array(39).fill(6), record: { ...item.record, content: JSON.stringify(ev('Theirs')) } };
+    g.merge([newer]);
+    const c: Change = { kind: 'update', item, opened: item.latest, series: ev('A'), occurrence: '2026-12-17T10:00',
+      event: ev('Mine'), edit: 'Anyone', people: [] };
+    const r = rebase(c, newer)!;
+    expect(r.kind === 'update' && r.opened).toEqual(newer.latest);
+    await saveChange(g, r);
+    expect(fake.updated.length).toBe(1);
+  });
+  it('plans a repeating change on the newer series', () => {
+    const item = makeItem(1, 1, daily('A'));
+    const newer = { ...item, latest: new Uint8Array(39).fill(6), record: { ...item.record, content: JSON.stringify(daily('Theirs')) } };
+    const c: Change = { kind: 'update', item, opened: item.latest, series: daily('A'), occurrence: '2026-12-17T10:00',
+      event: daily('Mine'), edit: 'Anyone', people: [] };
+    const r = rebase(c, newer)!;
+    expect(r.kind !== 'create' && r.series.title).toBe('Theirs');
+  });
+  it('gives nothing when the record was deleted', () => {
+    const item = makeItem(1, 1, ev('A'));
+    const c: Change = { kind: 'delete', item, opened: item.latest, series: ev('A'), occurrence: '2026-12-17T10:00' };
+    expect(rebase(c, { ...item, deleted: true })).toBeUndefined();
   });
 });

@@ -26,7 +26,7 @@
   import type { CalendarStore } from '../store/calendar-store';
   import { currentItem } from '../store/group-store';
   import { LAST_GROUP, single } from '../store/save';
-  import { blocksClose, shownEvent, showsForm } from '../event/dialog-mode';
+  import { blocksClose, reopened, shownEvent, showsForm } from '../event/dialog-mode';
   import { duplicateOf } from '../event/draft';
   import { isRepeating } from '../event/repeat';
   import { formFromRule, ruleForSave } from '../event/repeat-form';
@@ -98,6 +98,13 @@
   const value = (e: Event) => (e.target as HTMLInputElement).value;
   const setGroup = (e: Event) => (groupId = value(e));
   const close = () => dialog.hide();
+
+  /** Opens the form again on a peer's newer record, dropping what was typed. Closes when it was deleted. */
+  function reload() {
+    const next = item ? reopened(draft, item, calendar.viewerTz) : undefined;
+    if (next) draft = next;
+    else close();
+  }
 
   function afterHide(e: Event) {
     if (e.target === dialog) dispatch('close');
@@ -212,8 +219,10 @@
       </div>
     </div>
   {:else}
-    <EventForm bind:this={eventForm} {group} {draft} viewerTz={calendar.viewerTz} on:close={close} on:duplicate={forward} on:created={created}>
-    </EventForm>
+    {#key draft}
+      <EventForm bind:this={eventForm} {group} {draft} viewerTz={calendar.viewerTz} on:close={close} on:duplicate={forward} on:created={created} on:reload={reload}>
+      </EventForm>
+    {/key}
   {/if}
 </sl-dialog>
 

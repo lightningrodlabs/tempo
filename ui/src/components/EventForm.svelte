@@ -14,8 +14,9 @@
   import { encodeHashToBase64, type AgentPubKey } from '@holochain/client';
   import type { EditorDraft } from './EventDialog.svelte';
   import type { GroupStore } from '../store/group-store';
-  import { currentItem } from '../store/group-store';
-  import { LAST_GROUP, needsScope, saveChange, single, type Change } from '../store/save';
+  import { changedSince, currentItem } from '../store/group-store';
+  import { LAST_GROUP, needsScope, rebase, saveChange, single, type Change } from '../store/save';
+  import ConflictDialog from './ConflictDialog.svelte';
   import { parseEvent, serializeEvent, type EventContent } from '../event/model';
   import { duplicateOf, remindersFrom, remindersText } from '../event/draft';
   import { isRepeating } from '../event/repeat';
@@ -37,7 +38,7 @@
   export let draft: Exclude<EditorDraft, { mode: 'block' }>;
   export let viewerTz: string;
 
-  const dispatch = createEventDispatcher<{ close: void; duplicate: EditorDraft; created: Item }>();
+  const dispatch = createEventDispatcher<{ close: void; duplicate: EditorDraft; created: Item; reload: void }>();
   const zones: string[] = (Intl as any).supportedValuesOf?.('timeZone') ?? [viewerTz];
 
   let event: EventContent = { ...draft.event };
@@ -60,6 +61,10 @@
   let repeat: RepeatForm = formFromRule(series.rrule, series);
   /** The action that waits for the person to choose a scope. */
   let asking: 'edit' | 'delete' | undefined;
+  /** A change that waits for a scope after it was moved onto a peer's newer record. */
+  let pending: Change | undefined;
+  /** A save or delete that waits for a choice, because a peer changed the record since the form opened. */
+  let conflict: Change | undefined;
   let saving = false;
   let error = '';
   /** The revision the form opened, so a save can tell if someone changed the record since. */
@@ -111,6 +116,14 @@
   $: item = draft.mode === 'edit' ? currentItem($items, draft.item) : undefined;
   /** A change that is still arriving cannot be saved over. */
   $: provisional = !!item?.provisional;
+  /** Whether a peer changed or deleted the record since the form opened. */
+ /** The hover text of the status icon. */
+  $: statusText = item?.deleted
+    ? 'Someone deleted this event while you edited it.'
+    : changed
+      ? 'Someone changed this event while you edited it. Saving asks what to do.'
+      : 'This change is still arriving. You can edit it in a moment.';
+  $: changed = !!item && !!opened && !provisional && changedSince(opened, item);
   /** Only the organizer (the creator of the record) can change the rule of an existing event. */
   $: ruleChangeable = draft.mode === 'new' || (!!item && encodeHashToBase64(item.record.creator) === encodeHashToBase64(group.client.myPubKey));
   /** Whether a save must replace the record, because the rule of a record never changes. */
@@ -174,6 +187,10 @@
   function save() {
     const c: Change | undefined = draft.mode === 'edit' ? change('update') : { kind: 'create', event: withRule, edit, people };
     if (!c) return;
+    if (changed) {
+      conflict = c;
+      return;
+    }
     if (needsScope(c)) {
       asking = 'edit';
       return;
@@ -184,6 +201,10 @@
   function remove() {
     const c = change('delete');
     if (!c) return;
+    if (changed) {
+      conflict = c;
+      return;
+    }
     if (needsScope(c)) {
       asking = 'delete';
       return;
@@ -194,8 +215,24 @@
   function withScope(e: CustomEvent<Scope>) {
     const action = asking;
     asking = undefined;
-    const c = change(action === 'delete' ? 'delete' : 'update');
+    const c = pending ?? change(action === 'delete' ? 'delete' : 'update');
+    pending = undefined;
     if (c) run(c, e.detail);
+  }
+
+  function resolve(e: CustomEvent<'overwrite' | 'reload' | 'close'>) {
+    const c = conflict;
+    conflict = undefined;
+    if (e.detail === 'close') return dispatch('close');
+    if (e.detail === 'reload') return dispatch('reload');
+    const moved = c && item ? rebase(c, item) : undefined;
+    if (!moved) return;
+    if (needsScope(moved)) {
+      pending = moved;
+      asking = moved.kind === 'delete' ? 'delete' : 'edit';
+      return;
+    }
+    run(moved);
   }
 
   function duplicate() {
@@ -260,7 +297,6 @@
 </DialogLayout>
 
 <div class="footer" use:footer>
-  {#if provisional}<div class="note">This change is still arriving. You can edit it in a moment.</div>{/if}
   {#if repeating && ruleChanged}<div class="note">A change of who can change this applies to the whole series.</div>{/if}
   {#if error}<div class="error">{error}</div>{/if}
   <div class="buttons">
@@ -269,6 +305,19 @@
       <sl-button variant="danger" outline disabled={saving || provisional} on:click={remove}>Delete</sl-button>
       <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
       <sl-button disabled={saving} on:click={duplicate}>Duplicate</sl-button>
+      <!-- The space is kept when hidden, so the dialog does not change size. -->
+      <span class="status" class:on={provisional || changed} role="img" aria-hidden={!(provisional || changed)}
+        aria-label={statusText} title={provisional || changed ? statusText : undefined}>
+        {#if changed}
+          <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" class="warn">
+            <path fill="currentColor" d="M8.98 1.56a1.13 1.13 0 0 0-1.96 0L.16 13.23A1.13 1.13 0 0 0 1.14 15h13.72a1.13 1.13 0 0 0 .98-1.77zM8 5c.54 0 .96.46.9 1l-.35 3.5a.55.55 0 0 1-1.1 0L7.1 6A.9.9 0 0 1 8 5zm0 6.5a1 1 0 1 1 0 2 1 1 0 0 1 0-2z" />
+          </svg>
+        {:else}
+          <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" class="spin">
+            <path fill="currentColor" d="M8 3a5 5 0 0 0-4.55 2.92.5.5 0 1 1-.91-.42A6 6 0 0 1 13.5 4.1V2.5a.5.5 0 0 1 1 0v3a.5.5 0 0 1-.5.5h-3a.5.5 0 0 1 0-1h1.67A5 5 0 0 0 8 3zM2 10a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 0 1H3.83a5 5 0 0 0 8.72-.92.5.5 0 1 1 .91.42A6 6 0 0 1 2.5 11.9v1.6a.5.5 0 0 1-1 0v-3A.5.5 0 0 1 2 10z" />
+          </svg>
+        {/if}
+      </span>
     {/if}
     <span class="spacer"></span>
     <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
@@ -279,7 +328,9 @@
 </div>
 
 <div use:portal>
-  <ScopeDialog open={!!asking} action={asking ?? 'edit'} on:choose={withScope} on:cancel={() => (asking = undefined)} />
+  <ScopeDialog open={!!asking} action={asking ?? 'edit'} on:choose={withScope} on:cancel={() => ((asking = undefined), (pending = undefined))} />
+  <ConflictDialog open={!!conflict} action={conflict?.kind === 'delete' ? 'delete' : 'edit'} deleted={!!item?.deleted}
+    on:choose={resolve} on:cancel={() => (conflict = undefined)} />
 </div>
 
 <style>
@@ -323,5 +374,29 @@
   }
   .error {
     color: #b00020;
+  }
+  .status {
+    display: inline-flex;
+    color: var(--sl-color-neutral-500);
+    visibility: hidden;
+  }
+  .status.on {
+    visibility: visible;
+  }
+  .status .warn {
+    color: var(--sl-color-warning-600);
+  }
+  .status.on .spin {
+    animation: spin 1.5s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .status.on .spin {
+      animation: none;
+    }
   }
 </style>

@@ -1,6 +1,6 @@
 import { get } from 'svelte/store';
 import type { AgentPubKey, ActionHash } from '@holochain/client';
-import type { EventContent } from '../event/model';
+import { parseEvent, type EventContent } from '../event/model';
 import type { EditRule, Item } from '../tempo/client';
 import { isRepeating } from '../event/repeat';
 import { planDelete, planEdit, type Scope } from '../event/scope';
@@ -49,4 +49,14 @@ export async function saveChange(group: GroupStore, c: Change, scope?: Scope): P
   if (!scope) throw new Error('Choose which events to change');
   const plan = c.kind === 'delete' ? planDelete(c.series, c.occurrence, scope) : planEdit(c.series, c.occurrence, scope, c.event);
   await group.apply(base, plan, c.kind === 'update' ? c.people : undefined);
+}
+
+/**
+ * The change moved onto `current`, the newer record a peer saved, so that it saves over it. A repeating
+ * change is planned on the newer series. Undefined when the record was deleted.
+ */
+export function rebase(c: Change, current: Item): Change | undefined {
+  if (c.kind === 'create' || current.deleted) return undefined;
+  const series = parseEvent(current.record.content) ?? c.series;
+  return { ...c, item: current, opened: current.latest, series };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blocksClose, shownEvent, showsForm } from './dialog-mode';
+import { blocksClose, reopened, shownEvent, showsForm } from './dialog-mode';
 import { makeItem } from '../store/fake';
 import type { Item } from '../tempo/client';
 
@@ -55,5 +55,22 @@ describe('shownEvent', () => {
   it('keeps what was opened when the store has no readable event', () => {
     expect(shownEvent(makeItem(2, 2, {}, true), '2027-03-01T10:00', old as any, 'UTC').title).toBe('Old');
     expect(shownEvent(undefined, '2027-03-01T10:00', old as any, 'UTC').title).toBe('Old');
+  });
+});
+
+describe('reopened', () => {
+  const old = { v: 1, title: 'Old', tags: [], start: '2027-03-01T10:00', end: '2027-03-01T11:00', tz: 'UTC' };
+  it('opens the edit draft again on the record as the store holds it now', () => {
+    const before = makeItem(2, 1, old);
+    const now = makeItem(2, 2, { ...old, title: 'Theirs' });
+    const d = reopened({ mode: 'edit', groupId: 'g', item: before, event: old as any, occurrence: old.start, series: old as any }, now, 'UTC')!;
+    expect(d.mode).toBe('edit');
+    expect(d.mode === 'edit' && d.item).toBe(now);
+    expect(d.mode === 'edit' && d.event.title).toBe('Theirs');
+    expect(d.mode === 'edit' && d.groupId).toBe('g');
+  });
+  it('gives nothing for a deleted record', () => {
+    const before = makeItem(2, 1, old);
+    expect(reopened({ mode: 'edit', groupId: 'g', item: before, event: old as any, occurrence: old.start, series: old as any }, makeItem(2, 2, old, true), 'UTC')).toBeUndefined();
   });
 });
