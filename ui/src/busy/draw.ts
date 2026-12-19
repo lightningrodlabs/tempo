@@ -2,6 +2,7 @@ import { encodeHashToBase64 } from '@holochain/client'
 import { Temporal } from 'temporal-polyfill'
 import { idOf, type ScheduleXEvent } from '../event/schedulex'
 import { toViewer } from '../event/time'
+import type { Level } from './model'
 import type { Range, TimeBox } from './view'
 
 export interface BackgroundEvent {
@@ -36,7 +37,17 @@ export function boxEvent(box: TimeBox, names: Map<string, string>, tz: string): 
   }
 }
 
-const HATCH = (color: string) => `repeating-linear-gradient(45deg, ${color}, ${color} 4px, transparent 4px, transparent 8px)`
+const HATCH = (color: string, angle = 45) =>
+  `repeating-linear-gradient(${angle}deg, ${color}, ${color} 3px, transparent 3px, transparent 8px)`
+
+/** The fill of blocked time: prefer not is a light single hatch, the other levels a darker cross-hatch. */
+export function bandBackground(level: Level): string {
+  if (level !== 'prefer-not') {
+    const c = 'rgba(128, 128, 128, 0.5)'
+    return `${HATCH(c)}, ${HATCH(c, -45)}`
+  }
+  return HATCH('rgba(128, 128, 128, 0.25)')
+}
 const OUTSIDE = 'rgba(128, 128, 128, 0.12)'
 
 /** Schedule-X background events for the bands and the outside time, in the viewer's zone. */
@@ -44,8 +55,7 @@ export function backgroundEvents(bands: TimeBox[], outside: Range[], tz: string)
   const out: BackgroundEvent[] = bands.map((b) => {
     const r = toViewer(b.time, tz)
     const end = b.time.allDay ? (r.end as Temporal.PlainDate).subtract({ days: 1 }) : r.end
-    const color = b.level === 'prefer-not' ? 'rgba(128, 128, 128, 0.25)' : 'rgba(128, 128, 128, 0.55)'
-    const e: BackgroundEvent = { start: r.start, end, style: { background: HATCH(color) } }
+    const e: BackgroundEvent = { start: r.start, end, style: { background: bandBackground(b.level) } }
     if (b.label) e.title = b.label
     return e
   })

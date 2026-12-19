@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Temporal } from 'temporal-polyfill';
 import { encodeHashToBase64 } from '@holochain/client';
 import type { TimeBox } from './view';
-import { backgroundEvents, boxEvent, boxTitle } from './draw';
+import { backgroundEvents, bandBackground, boxEvent, boxTitle } from './draw';
 
 const creator = new Uint8Array(39).fill(7);
 const root = new Uint8Array(39).fill(9);
@@ -60,5 +60,13 @@ describe('backgroundEvents', () => {
     expect(out[1].title).toBeUndefined();
     expect((out[1].start as Temporal.ZonedDateTime).toString()).toContain('2026-12-18T01:00:00+01:00');
     expect(out[1].style.background).not.toContain('repeating');
+  });
+});
+
+describe('bandBackground', () => {
+  const lines = (bg: string) => bg.split('repeating-linear-gradient').length - 1;
+  it('cross-hatches not available and single-hatches prefer not', () => {
+    expect(lines(bandBackground('absolute'))).toBe(2);
+    expect(lines(bandBackground('prefer-not'))).toBe(1);
   });
 });

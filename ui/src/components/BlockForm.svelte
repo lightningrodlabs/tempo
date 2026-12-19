@@ -14,6 +14,7 @@
   import { formFromRule, ruleForSave, type RepeatForm } from '../event/repeat-form';
   import { levelOf, newBlock, parseBlock, serializeTimed, type BlockContent } from '../busy/model';
   import { eventFrom, levelToSave, saveBlock } from '../busy/save';
+  import { bandBackground } from '../busy/draw';
   import WhenField from './WhenField.svelte';
   import DialogLayout from './DialogLayout.svelte';
 
@@ -94,8 +95,14 @@
   <WhenField slot="when" bind:event bind:repeat {viewerTz} />
   <svelte:fragment slot="details">
     <sl-radio-group label="Level" value={level} on:sl-change={setLevel}>
-      <sl-radio-button value="absolute">Not available</sl-radio-button>
-      <sl-radio-button value="prefer-not">Prefer not</sl-radio-button>
+      <sl-radio-button value="absolute">
+        <span slot="prefix" class="swatch" style="background: {bandBackground('absolute')}"></span>
+        Not available
+      </sl-radio-button>
+      <sl-radio-button value="prefer-not">
+        <span slot="prefix" class="swatch" style="background: {bandBackground('prefer-not')}"></span>
+        Prefer not
+      </sl-radio-button>
     </sl-radio-group>
   </svelte:fragment>
   <svelte:fragment slot="more">
@@ -162,5 +169,13 @@
   }
   .error {
     color: #b00020;
+  }
+  .swatch {
+    display: inline-block;
+    width: 18px;
+    height: 14px;
+    border-radius: 3px;
+    border: 1px solid rgba(128, 128, 128, 0.4);
+    background-color: white !important;
   }
 </style>
