@@ -19,7 +19,7 @@ export function isRepeating(e: EventContent): boolean {
 const minute = (p: Temporal.PlainDateTime) => p.toString({ smallestUnit: 'minute' });
 const ruleText = (rrule: string) => rrule.trim().replace(/^RRULE:/i, '');
 
-function makeRule(e: EventContent): RRuleTemporal {
+export function makeRule(e: EventContent): RRuleTemporal {
   const dtstart = e.allDay
     ? Temporal.PlainDate.from(e.start).toZonedDateTime('UTC')
     : Temporal.PlainDateTime.from(e.start).toZonedDateTime(e.tz!);
