@@ -79,7 +79,7 @@
         const info = weaveClient.renderInfo;
         const view = info.type === 'applet-view' ? info.view : undefined;
         if (view?.type === 'creatable') {
-          if (view.name !== 'event') throw new Error(`Unsupported creatable: ${view.name}`);
+          if (view.name !== 'Event') throw new Error(`Unsupported creatable: ${view.name}`);
           creatable = { resolve: view.resolve, reject: view.reject, cancel: view.cancel };
         }
         const wal: WAL | undefined = view?.type === 'creatable' ? undefined : view?.wal;

@@ -19,7 +19,8 @@ import { Temporal } from 'temporal-polyfill';
 
 export const appletServices: AppletServices = {
   creatables: {
-    event: { label: 'Event', icon_src: ICON_SRC, width: 'large', height: 'large' },
+    // Moss names a creatable view by the label, so the key and the label are the same.
+    Event: { label: 'Event', icon_src: ICON_SRC, width: 'large', height: 'large' },
   },
   getAssetInfo: async (
     appletClient: AppClient,
