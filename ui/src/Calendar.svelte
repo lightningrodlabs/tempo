@@ -35,6 +35,7 @@
   import VisibilityBar from './components/VisibilityBar.svelte';
   import { derived } from 'svelte/store';
   import { snapResize, startHandle, type StartHandleOptions } from './event/start-handle';
+  import { renderHour } from './event/hour-label';
 
   export let calendar: CalendarStore;
 
@@ -181,9 +182,13 @@
     resize.observe(wrapper);
   }
 
+  /** Week stays in the view menu on a narrow calendar, where Schedule-X drops it. */
+  const weekView = createViewWeek();
+  weekView.hasSmallScreenCompat = true;
+
   const calendarApp = createCalendar(
     {
-      views: [createViewDay(), createViewFourDays(), createViewWeek(), createViewMonthGrid(), createViewMonthAgenda()],
+      views: [createViewDay(), createViewFourDays(), weekView, createViewMonthGrid(), createViewMonthAgenda()],
       defaultView: viewWeek.name,
       timezone: tz as any,
       calendars,
@@ -232,6 +237,8 @@
       createCurrentTimePlugin(),
     ],
   );
+  // Our own hour labels, with a small AM or PM. Schedule-X uses its default locale, en-US.
+  calendarApp._setCustomComponentFn('weekGridHour', (el, props) => renderHour(el, Number(props.hour), 'en-US'));
 
   const unsubscribe = derived([calendar.events, calendar.boxes, calendar.names], (v) => v).subscribe(([items, boxes, names]) => {
     boxList = boxes;
@@ -317,6 +324,24 @@
     align-items: center;
     gap: 16px;
     padding-bottom: 8px;
+  }
+  :global(.tempo-hour) {
+    position: absolute;
+    top: -0.75em;
+    right: calc(100% + 4px);
+    white-space: nowrap;
+    color: var(--sx-color-neutral);
+  }
+  :global(.tempo-hour small) {
+    font-size: 0.75em;
+    margin-left: 1px;
+  }
+  /* A narrow calendar gets a narrow hour margin. */
+  :global(.sx__is-calendar-small) {
+    --sx-calendar-week-grid-padding-left: 40px;
+  }
+  :global(.sx__is-calendar-small .sx__week-grid__time-axis) {
+    width: calc(100% - 30px);
   }
   :global(.sx__event.tempo-busy) {
     opacity: 0.85;
