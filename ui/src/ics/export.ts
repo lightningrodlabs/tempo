@@ -34,7 +34,13 @@ function toVevent(e: EventContent, uid: string, now: Temporal.Instant): ICAL.Com
   if (e.rrule?.trim()) {
     vevent.addPropertyWithValue('rrule', ICAL.Recur.fromString(e.rrule.trim().replace(/^RRULE:/i, '')));
   }
-  for (const x of e.exdates ?? []) addTime(vevent, 'exdate', e, x);
+  for (const x of e.exdates ?? []) {
+    try {
+      addTime(vevent, 'exdate', e, x);
+    } catch {
+      // A bad exdate is left out; the event is still written.
+    }
+  }
   return vevent;
 }
 
@@ -54,11 +60,19 @@ export function toIcs(events: EventContent[], now: Temporal.Instant): string {
   cal.addPropertyWithValue('prodid', '-//Tempo//Calendar//EN');
   for (const e of events) {
     const uid = e.uid ?? crypto.randomUUID();
-    cal.addSubcomponent(toVevent(e, uid, now));
+    try {
+      cal.addSubcomponent(toVevent(e, uid, now));
+    } catch {
+      continue; // An event that cannot be written is left out.
+    }
     if (!e.rrule?.trim()) continue;
     for (const key of Object.keys(e.overrides ?? {})) {
       if (e.exdates?.includes(key)) continue;
-      cal.addSubcomponent(toOverrideVevent(e, key, uid, now));
+      try {
+        cal.addSubcomponent(toOverrideVevent(e, key, uid, now));
+      } catch {
+        // A changed occurrence that cannot be written is left out.
+      }
     }
   }
   return cal.toString();

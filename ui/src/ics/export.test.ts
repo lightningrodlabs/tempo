@@ -131,4 +131,17 @@ describe('toIcs', () => {
       expect(ics).toContain('RECURRENCE-ID;VALUE=DATE:20270303');
     });
   });
+
+  it('skips an event that cannot be written and keeps the rest', () => {
+    const ics = toIcs([{ ...timed, start: 'garbage' }, { ...timed, uid: 'ok-1' }], now);
+    const events = parse(ics);
+    expect(events).toHaveLength(1);
+    expect(events[0].getFirstPropertyValue('uid')).toBe('ok-1');
+  });
+
+  it('skips a bad exdate and keeps the event', () => {
+    const ics = toIcs([{ ...timed, rrule: 'FREQ=DAILY', exdates: ['nope', '2027-03-02T10:00'] }], now);
+    const [vevent] = parse(ics);
+    expect(vevent.getAllProperties('exdate')).toHaveLength(1);
+  });
 });
