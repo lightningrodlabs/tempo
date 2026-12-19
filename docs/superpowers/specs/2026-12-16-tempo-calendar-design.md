@@ -594,4 +594,8 @@ Each phase gets its own implementation plan.
   then full sync. A later setting says which groups count as "me" for Google.
 - Sending invitations to external people through a Moss service.
 - A live feed link through a service.
+- Merge of two changes of one event that start from the same revision. Tempo
+  notices the two updates and shows or merges them.
+- Window sync: the person's own changes reach their other open windows at
+  once, and one window runs the reminders and the busy copy.
 - Milestone 2: the mobile and standalone app.
