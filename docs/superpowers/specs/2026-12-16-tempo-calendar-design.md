@@ -28,7 +28,7 @@ secondary screen.
 11. Free tags on events. Tags do the work of named calendars.
 12. Moss notifications: "you are scheduled" and reminders before an event.
 13. Live updates through signals.
-14. Moss assets: an event, and a calendar view (month, week, 3 days, day).
+14. Moss assets: an event, and a calendar view (month, week, 4 days, day).
 15. Moss search.
 16. Assets attached to an event, as an embed or as a link. A Presence room
     link is one such asset.
@@ -257,7 +257,8 @@ A writer keeps fields that it does not know.
 - `rrule`: an iCalendar RRULE text. `exdates`: removed occurrences.
   `overrides`: a map from an occurrence start to changed fields, for "this
   occurrence only".
-- `assets`: a list of `{ wal, mode }` where `mode` is `embed` or `link`.
+- `assets`: a list of `{ wal, mode }`. `wal` is the WAL as Moss writes it in
+  text. `mode` is `embed` or `link`. Phase 4 writes `link` only.
 - `external`: a list of `{ name, contact }` for invited people outside Moss.
 - `reminders`: a list of minutes before the start. The default is `[10]`.
 - The invited Moss people are `Record.people`. The edit rule is `Record.edit`.
@@ -460,6 +461,46 @@ Find a time.
 - `getAssetInfo`, `search` and `searchAssets` in `ui/src/we.ts`.
 - A creatable named "Event".
 - Attached assets use the Moss asset picker and the Moss embed element.
+
+### Moss links, search, attachments and files on screen
+
+Added on 2026-12-19 for phase 4. Eric approved the layout.
+
+Links.
+
+- An event link is a WAL with the hash of the event's root record. If the
+  person chose one occurrence of a repeating event, the context holds its key.
+- A view link is a WAL with the null hash of the DNA. Its context is
+  `{ view, date }`. `view` is `month`, `week`, `4days` or `day`. `date` is a
+  plain date such as `2027-03-01`.
+- The toolbar has the Moss "Add to Pocket" button. It puts a view link for the
+  current view and date into the pocket. In the merged view the link belongs
+  to the home group. It opens that group's calendar.
+- The event view has the same button for the event link.
+- An event link opens the calendar at the event's date with the event dialog
+  open. A view link opens the calendar at its view and date.
+- A creatable named "Event" opens the dialog for a new event. Moss gets the
+  new event's link when the person saves.
+
+Search. Moss search finds events by title, location, description and tags. It
+reads the event buckets from 12 months back to 12 months ahead and the
+repeating bucket, from the local store. It shows the newest change first.
+
+Attachments. The event form has an "Attachments" field under the tags. It is
+the Moss `wal-strip` element. Its add button opens the Moss asset picker. The
+event view shows the same strip without the add and remove buttons. Tempo
+takes `wal-strip` from a local Moss checkout until Moss publishes it.
+
+Files.
+
+- A "More" menu in the toolbar has "Import .ics" and "Export .ics".
+- Export writes the visible events of the current range to one file. It skips
+  hidden groups and people. It never writes blocks or busy records.
+- Import reads one file. The person picks the group. The dialog shows how many
+  events the file holds and how many already exist. An event already exists if
+  an event in the group has the same `uid`. Import then creates the others.
+- A repeating event keeps its rule and its removed dates. Changed single
+  occurrences become changes of the series.
 
 ### Import and export
 
