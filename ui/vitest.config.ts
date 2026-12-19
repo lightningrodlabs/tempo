@@ -1,5 +1,12 @@
-import { defineConfig } from 'vitest/config';
+import { defineConfig, mergeConfig } from 'vitest/config';
+import { svelteTesting } from '@testing-library/svelte/vite';
+import viteConfig from './vite.config';
 
-export default defineConfig({
-  test: { include: ['src/**/*.test.ts'] },
-});
+// The app config brings the Svelte plugin and the dedupe list, so tests load one copy of Lit and Shoelace.
+export default mergeConfig(
+  viteConfig,
+  defineConfig({
+    plugins: [svelteTesting()],
+    test: { include: ['src/**/*.test.ts'], setupFiles: ['src/test/dom-shims.ts'] },
+  }),
+);
