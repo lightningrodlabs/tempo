@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GroupIcon from './GroupIcon.svelte';
   import { createEventDispatcher, onMount } from 'svelte';
   import '@shoelace-style/shoelace/dist/components/dialog/dialog.js';
   import '@shoelace-style/shoelace/dist/components/button/button.js';
@@ -73,6 +74,7 @@
   function onRequestClose(e: CustomEvent) {
     if (importing) e.preventDefault();
   }
+  $: selectedMeta = calendar.groups.find((g) => g.meta.id === groupId)?.meta;
 </script>
 
 <sl-dialog bind:this={dialog} class="import" label="Import .ics" on:sl-request-close={onRequestClose} on:sl-after-hide={afterHide}>
@@ -81,8 +83,9 @@
   {:else}
     {#if calendar.groups.length > 1}
       <sl-select label="Import into" value={groupId} hoist on:sl-change={setGroup}>
+            {#if selectedMeta}<span slot="prefix" class="prefix"><GroupIcon meta={selectedMeta} /></span>{/if}
         {#each calendar.groups as g}
-          <sl-option value={g.meta.id}>{g.meta.name}</sl-option>
+          <sl-option value={g.meta.id}><span slot="prefix" class="prefix"><GroupIcon meta={g.meta} /></span>{g.meta.name}</sl-option>
         {/each}
       </sl-select>
     {/if}
@@ -120,5 +123,9 @@
   }
   .error {
     color: var(--sl-color-danger-600);
+  }
+  .prefix {
+    display: inline-flex;
+    margin-right: 6px;
   }
 </style>

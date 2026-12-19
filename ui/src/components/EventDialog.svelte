@@ -12,6 +12,7 @@
 </script>
 
 <script lang="ts">
+  import GroupIcon from './GroupIcon.svelte';
   import { createEventDispatcher, onMount } from 'svelte';
   import '@shoelace-style/shoelace/dist/components/dialog/dialog.js';
   import '@shoelace-style/shoelace/dist/components/button/button.js';
@@ -141,6 +142,8 @@
     const event = duplicateOf(single({ ...draft.event, rrule }));
     dispatch('duplicate', { mode: 'new', groupId, event, edit: item.record.edit, people: item.record.people });
   }
+  $: showGroup = calendar.groups.length > 1 && (draft.mode === 'block' ? switchable : draft.mode === 'new');
+  $: selectedMeta = calendar.groups.find((g) => g.meta.id === groupId)?.meta;
 </script>
 
 <sl-dialog
@@ -156,24 +159,27 @@
   <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
   <sl-icon-button class="close" library="system" name="x-lg" label="Close" on:click={close}></sl-icon-button>
 
-  {#if switchable}
-    <sl-radio-group class="kind" value={draft.mode === 'block' ? 'block' : 'event'} on:sl-change={onKind}>
-      <sl-radio-button value="event">Event</sl-radio-button>
-      <sl-radio-button value="block">Blocked time</sl-radio-button>
-    </sl-radio-group>
+  {#if switchable || showGroup}
+    <div class="head">
+      {#if switchable}
+        <sl-radio-group class="kind" value={draft.mode === 'block' ? 'block' : 'event'} on:sl-change={onKind}>
+          <sl-radio-button value="event">Event</sl-radio-button>
+          <sl-radio-button value="block">Blocked time</sl-radio-button>
+        </sl-radio-group>
+      {/if}
+      {#if showGroup}
+        <sl-select class="group" label="Group" value={groupId} hoist on:sl-change={setGroup}>
+          {#if selectedMeta}<span slot="prefix" class="prefix"><GroupIcon meta={selectedMeta} /></span>{/if}
+          {#each calendar.groups as g}
+            <sl-option value={g.meta.id}><span slot="prefix" class="prefix"><GroupIcon meta={g.meta} /></span>{g.meta.name}</sl-option>
+          {/each}
+        </sl-select>
+      {/if}
+    </div>
   {/if}
 
   {#if draft.mode === 'block'}
     <BlockForm bind:this={blockForm} {group} {draft} settings={calendar.settings} viewerTz={calendar.viewerTz} on:close={close}>
-      <svelte:fragment slot="group">
-        {#if switchable && calendar.groups.length > 1}
-          <sl-select class="group" label="Group" value={groupId} hoist on:sl-change={setGroup}>
-            {#each calendar.groups as g}
-              <sl-option value={g.meta.id}>{g.meta.name}</sl-option>
-            {/each}
-          </sl-select>
-        {/if}
-      </svelte:fragment>
     </BlockForm>
   {:else if !formShown && item}
     <EventView {group} {item} {occurrence} event={draft.event} viewerTz={calendar.viewerTz} />
@@ -189,15 +195,6 @@
     </div>
   {:else}
     <EventForm bind:this={eventForm} {group} {draft} viewerTz={calendar.viewerTz} on:close={close} on:duplicate={forward} on:created={created}>
-      <svelte:fragment slot="group">
-        {#if draft.mode === 'new' && calendar.groups.length > 1}
-          <sl-select class="group" label="Group" value={groupId} hoist on:sl-change={setGroup}>
-            {#each calendar.groups as g}
-              <sl-option value={g.meta.id}>{g.meta.name}</sl-option>
-            {/each}
-          </sl-select>
-        {/if}
-      </svelte:fragment>
     </EventForm>
   {/if}
 </sl-dialog>
@@ -213,12 +210,17 @@
     z-index: 1;
     font-size: 1.1rem;
   }
-  .kind {
+  .head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
     margin-bottom: 12px;
+    padding-right: 2.5rem;
   }
   .group {
-    width: 12rem;
+    width: 14rem;
     flex: none;
+    margin-left: auto;
   }
   .group::part(form-control-label) {
     position: absolute;
@@ -245,5 +247,9 @@
   .note {
     font-size: 13px;
     color: #555;
+  }
+  .prefix {
+    display: inline-flex;
+    margin-right: 6px;
   }
 </style>

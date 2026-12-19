@@ -90,7 +90,6 @@
 <DialogLayout>
   <svelte:fragment slot="title">
     <sl-input class="title" size="large" label="Name" placeholder="Name" value={category} on:sl-input={setName}></sl-input>
-    <slot name="group" />
   </svelte:fragment>
   <WhenField slot="when" bind:event bind:repeat {viewerTz} />
   <svelte:fragment slot="details">

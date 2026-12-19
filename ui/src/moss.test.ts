@@ -57,4 +57,25 @@ describe('groupsFromRenderInfo', () => {
     const groups = await groupsFromRenderInfo(weave);
     expect(groups.map((g) => g.meta.name)).toEqual(['Fishy', 'Labs · Board meetings', 'Labs · Tempo']);
   });
+
+  it('keeps the group icon from Moss', async () => {
+    const weave: any = {
+      renderInfo: { type: 'cross-group-view', applets: new Map([[h(1), { appletClient: client(1), profilesClient: profiles(1) }]]) },
+      appletInfo: async () => ({ appletName: 'Tempo', groupsHashes: [h(11)] }),
+      groupProfile: async () => ({ name: 'Labs', icon_src: 'data:image/png;base64,AA' }),
+    };
+    const groups = await groupsFromRenderInfo(weave);
+    expect(groups[0].meta.icon).toBe('data:image/png;base64,AA');
+  });
+
+  it('keeps the group icon in an applet view', async () => {
+    const weave: any = {
+      renderInfo: {
+        type: 'applet-view', appletHash: h(1), appletClient: client(1), profilesClient: profiles(1),
+        groupProfiles: [{ name: 'Devs', icon_src: 'data:x' }],
+      },
+    };
+    const groups = await groupsFromRenderInfo(weave);
+    expect(groups[0].meta.icon).toBe('data:x');
+  });
 });

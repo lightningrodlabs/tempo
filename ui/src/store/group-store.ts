@@ -31,6 +31,8 @@ export interface GroupMeta {
   id: string;
   name: string;
   color: string;
+  /** The group's icon from Moss, when it has one. */
+  icon?: string;
 }
 
 const KIND = 'event';
