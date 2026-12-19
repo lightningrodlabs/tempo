@@ -100,7 +100,7 @@ export function parseEvent(json: string): EventContent | undefined {
 const KNOWN = new Set([
   'v', 'title', 'description', 'location', 'tags', 'allDay', 'start', 'end', 'tz',
   'rrule', 'exdates', 'overrides', 'external', 'reminders', 'everyone', 'splitFrom',
-  'uid', 'replaces', 'answerRoots',
+  'uid', 'replaces', 'answerRoots', 'assets',
 ]);
 
 /**

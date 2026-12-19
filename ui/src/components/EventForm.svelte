@@ -40,14 +40,11 @@
 
   let event: EventContent = { ...draft.event };
   const moss = getContext<boolean | undefined>(mossContext) ?? false;
-  /** Whether the event opened with assets, so removing the last one must write an empty list (the old list is kept otherwise). */
-  const hadAssets = !!draft.event.assets?.length;
   let strip: HTMLElement | undefined;
   $: if (strip) (strip as any).wals = walsOf(event);
 
   function setWals(e: Event) {
-    const next = withWals(event, (e as CustomEvent<{ wals: WAL[] }>).detail.wals);
-    event = hadAssets && !next.assets ? { ...next, assets: [] } : next;
+    event = withWals(event, (e as CustomEvent<{ wals: WAL[] }>).detail.wals);
   }
   let tags: string[] = [...event.tags];
   let remindersInput = remindersText(event.reminders ?? [10]);

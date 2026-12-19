@@ -37,9 +37,14 @@ describe('assets in the model', () => {
     expect(parseEvent(JSON.stringify({ ...base, assets: [{ wal: 1 }] }))).not.toHaveProperty('assets');
     expect(parseEvent(JSON.stringify({ ...base, assets: [{ wal: 'a' }] }))?.assets).toEqual([{ wal: 'a' }]);
   });
-  it('serializeEvent keeps assets of the previous JSON when the content lacks them', () => {
-    const prev = JSON.stringify({ ...base, assets: [{ wal: 'a' }] });
-    expect(JSON.parse(serializeEvent({ ...base }, prev)).assets).toEqual([{ wal: 'a' }]);
+  it('serializeEvent keeps an unknown field of the previous JSON', () => {
+    const prev = JSON.stringify({ ...base, futureField: 1 });
+    expect(JSON.parse(serializeEvent({ ...base }, prev)).futureField).toBe(1);
+  });
+  it('removing the last attachment removes assets from the saved JSON', () => {
+    const prev = JSON.stringify({ ...base, assets: [{ wal: stringifyWal(wal(1)) }] });
+    const next = withWals(parseEvent(prev)!, []);
+    expect(JSON.parse(serializeEvent(next, prev))).not.toHaveProperty('assets');
   });
   it('duplicateOf keeps assets', () => {
     expect(duplicateOf({ ...base, assets: [{ wal: 'a' }] }).assets).toEqual([{ wal: 'a' }]);
