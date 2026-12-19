@@ -1,4 +1,4 @@
-import type { DnaHash } from '@holochain/client';
+import { encodeHashToBase64, type DnaHash } from '@holochain/client';
 import { snippetAround, type SearchHit, type SearchMatch, type SearchOptions } from '@theweave/api';
 import { Temporal } from 'temporal-polyfill';
 import { parseEvent } from '../event/model';
@@ -12,6 +12,13 @@ const KIND = 'event';
 /** The event buckets from 12 months back to 12 months ahead, and the repeating bucket. */
 export function searchBuckets(today: Temporal.PlainDate): string[] {
   return [...monthBuckets(KIND, today.subtract({ months: 12 }), today.add({ months: 12 })), `${KIND}.repeating`];
+}
+
+/** One item per root, in the order first seen. One item can be in several month buckets. */
+export function uniqueItems(reads: Item[][]): Item[] {
+  const items = new Map<string, Item>();
+  for (const item of reads.flat()) if (!items.has(encodeHashToBase64(item.root))) items.set(encodeHashToBase64(item.root), item);
+  return [...items.values()];
 }
 
 /** Events that contain `filter` in the title, location, description or a tag, newest first. */
@@ -33,7 +40,8 @@ export function matchEvents(items: Item[], dna: DnaHash, filter: string, options
       const snippet = text ? snippetAround(text, needle) : undefined;
       if (snippet) matches.push({ label, snippet });
     }
-    const inTitle = !!event.title && event.title.toLowerCase().includes(needle.toLowerCase());
+    // The title matches by the same rule as the other fields. Moss shows it as the name of the hit.
+    const inTitle = !!event.title && !!snippetAround(event.title, needle);
     if (!inTitle && matches.length === 0) continue;
     const hit: SearchHit = { wal: eventWal(dna, item.root), assetInfo: eventAssetInfo(event), lastModified: Math.floor(item.timestamp / 1000) };
     if (matches.length > 0) {

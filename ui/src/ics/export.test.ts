@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Temporal } from 'temporal-polyfill';
 import ICAL from 'ical.js';
 import { toIcs } from './export';
+import { fromIcs } from './import';
 import type { EventContent } from '../event/model';
 
 const now = Temporal.Instant.from('2027-02-01T12:30:00Z');
@@ -143,5 +144,44 @@ describe('toIcs', () => {
     const ics = toIcs([{ ...timed, rrule: 'FREQ=DAILY', exdates: ['nope', '2027-03-02T10:00'] }], now);
     const [vevent] = parse(ics);
     expect(vevent.getAllProperties('exdate')).toHaveLength(1);
+  });
+});
+
+describe('toIcs time zones', () => {
+  const berlin: EventContent = { v: 1, title: 'Talk', tags: [], start: '2027-07-01T10:00', end: '2027-07-01T11:00', tz: 'Europe/Berlin', uid: 'b' };
+  const now = Temporal.Instant.from('2027-02-01T12:30:00Z');
+
+  it('writes a VTIMEZONE with the clock changes of each zone used', () => {
+    const text = toIcs([berlin], now);
+    expect(text).toContain('BEGIN:VTIMEZONE\r\nTZID:Europe/Berlin');
+    expect(text).toMatch(/BEGIN:DAYLIGHT\r\nDTSTART:20270328T020000\r\nTZOFFSETFROM:\+0100\r\nTZOFFSETTO:\+0200/);
+    expect(text).toMatch(/BEGIN:STANDARD\r\nDTSTART:20271031T030000\r\nTZOFFSETFROM:\+0200\r\nTZOFFSETTO:\+0100/);
+    expect(text.match(/BEGIN:VTIMEZONE/g)).toHaveLength(1);
+  });
+
+  it('lets a reader place the times with the VTIMEZONE alone', () => {
+    const cal = new ICAL.Component(ICAL.parse(toIcs([berlin], now)));
+    const zone = new ICAL.Timezone(cal.getFirstSubcomponent('vtimezone')!);
+    const start = cal.getFirstSubcomponent('vevent')!.getFirstPropertyValue('dtstart') as ICAL.Time;
+    start.zone = zone;
+    expect(start.toUnixTime()).toBe(Temporal.Instant.from('2027-07-01T08:00:00Z').epochMilliseconds / 1000);
+  });
+
+  it('writes no VTIMEZONE for UTC and all-day events', () => {
+    const utc = { ...berlin, tz: 'UTC' };
+    const day: EventContent = { v: 1, title: 'D', tags: [], allDay: true, start: '2027-03-01', end: '2027-03-02', uid: 'd' };
+    expect(toIcs([utc, day], now)).not.toContain('VTIMEZONE');
+  });
+
+  it('writes one observance for a zone without clock changes', () => {
+    const text = toIcs([{ ...berlin, tz: 'Asia/Tokyo' }], now);
+    expect(text).toMatch(/BEGIN:VTIMEZONE\r\nTZID:Asia\/Tokyo\r\nBEGIN:STANDARD\r\nDTSTART:\d{8}T\d{6}\r\nTZOFFSETFROM:\+0900\r\nTZOFFSETTO:\+0900\r\nEND:STANDARD\r\nEND:VTIMEZONE/);
+  });
+
+  it('folds long lines and reads them back whole', () => {
+    const long = { ...berlin, tz: 'UTC', description: 'x'.repeat(200) };
+    const text = toIcs([long], now);
+    expect(text.split('\r\n').every((l) => l.length <= 75)).toBe(true);
+    expect(fromIcs(text, 'UTC').events[0].description).toBe('x'.repeat(200));
   });
 });

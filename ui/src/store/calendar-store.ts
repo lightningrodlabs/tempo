@@ -88,7 +88,21 @@ export class CalendarStore {
    * Loads the events of a range of local dates. Buckets are UTC months, and a local date can
    * fall in the UTC day before or after, so the range grows by one day on each side.
    */
+  /** The days the view shows, from `from` to the end of `to`, without the padding of the reads. */
+  private shownDays: { from: Temporal.PlainDate; to: Temporal.PlainDate } | undefined;
+
+  /** The exact range of the view, as instants in the viewer's zone. Undefined before the first. */
+  viewRange(): { from: Temporal.Instant; to: Temporal.Instant } | undefined {
+    const d = this.shownDays;
+    if (!d) return undefined;
+    return {
+      from: d.from.toZonedDateTime(this.viewerTz).toInstant(),
+      to: d.to.add({ days: 1 }).toZonedDateTime(this.viewerTz).toInstant(),
+    };
+  }
+
   async setRange(from: Temporal.PlainDate, to: Temporal.PlainDate): Promise<void> {
+    this.shownDays = { from, to };
     const first = from.subtract({ days: 1 });
     const last = to.add({ days: 1 });
     this.bounds = { first, last };

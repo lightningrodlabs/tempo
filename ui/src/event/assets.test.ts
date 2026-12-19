@@ -50,3 +50,11 @@ describe('assets in the model', () => {
     expect(duplicateOf({ ...base, assets: [{ wal: 'a' }] }).assets).toEqual([{ wal: 'a' }]);
   });
 });
+
+describe('withWals duplicates', () => {
+  it('keeps one entry for a link given twice', () => {
+    const w: WAL = { hrl: [new Uint8Array(39).fill(1), new Uint8Array(39).fill(2)], context: undefined };
+    const e = withWals({ v: 1, title: 't', tags: [], start: '2027-03-01T10:00', end: '2027-03-01T11:00', tz: 'UTC' }, [w, w]);
+    expect(e.assets).toEqual([{ wal: stringifyWal(w) }]);
+  });
+});

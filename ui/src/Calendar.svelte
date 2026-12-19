@@ -380,7 +380,12 @@
   function exportFile() {
     exportError = '';
     try {
-      const text = toIcs(visibleEvents(get(calendar.events)), Temporal.Now.instant());
+      const events = visibleEvents(get(calendar.events), calendar.viewRange(), tz);
+      if (events.length === 0) {
+        exportError = 'There are no events in this view to export.';
+        return;
+      }
+      const text = toIcs(events, Temporal.Now.instant());
       const url = URL.createObjectURL(new Blob([text], { type: 'text/calendar' }));
       const a = document.createElement('a');
       a.href = url;

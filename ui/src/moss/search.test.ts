@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Temporal } from 'temporal-polyfill';
 import { makeItem } from '../store/fake';
-import { matchEvents, searchBuckets } from './search';
+import { matchEvents, searchBuckets, uniqueItems } from './search';
 
 const dna = new Uint8Array(39).fill(9);
 const options = { limit: 10, maxMatchesPerHit: 3 };
@@ -63,5 +63,13 @@ describe('searchBuckets', () => {
     expect(buckets).toHaveLength(26);
     expect(buckets.at(-1)).toBe('event.repeating');
     expect(new Set(buckets).size).toBe(26);
+  });
+});
+
+describe('uniqueItems', () => {
+  it('keeps one item per root, as one item can be in several month buckets', () => {
+    const a = makeItem(1, 1, { title: 'a' });
+    const b = makeItem(2, 1, { title: 'b' });
+    expect(uniqueItems([[a, b], [a]]).map((i) => i.root[0])).toEqual([1, 2]);
   });
 });

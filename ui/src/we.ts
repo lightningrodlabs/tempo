@@ -8,14 +8,29 @@ import type {
   WAL,
   WeaveServices,
 } from '@theweave/api';
-import { encodeHashToBase64, type AppClient } from '@holochain/client';
-import { TempoClient } from './tempo/client';
+import type { AppClient } from '@holochain/client';
+import { TempoClient, type Item } from './tempo/client';
 import { ROLE_NAME } from './types';
 import { parseLink } from './moss/links';
 import { assetInfo, ICON_SRC } from './moss/asset-info';
-import { matchEvents, searchBuckets } from './moss/search';
-import type { Item } from './tempo/client';
+import { matchEvents, searchBuckets, uniqueItems } from './moss/search';
 import { Temporal } from 'temporal-polyfill';
+
+/** Events of the local store that match `searchFilter`, for Moss search. */
+async function searchAssets(
+  appletClient: AppClient,
+  _appletHash: AppletHash,
+  _weServices: WeaveServices,
+  searchFilter: string,
+  options: SearchOptions,
+): Promise<Array<SearchHit>> {
+  if (!searchFilter.trim()) return [];
+  const client = new TempoClient(appletClient, { role_name: ROLE_NAME });
+  const dna = await client.dnaHash();
+  const buckets = searchBuckets(Temporal.Now.plainDateISO());
+  const reads = await Promise.all(buckets.map((b) => client.getBucket(b).catch(() => [] as Item[])));
+  return matchEvents(uniqueItems(reads), dna, searchFilter, options);
+}
 
 export const appletServices: AppletServices = {
   creatables: {
@@ -32,30 +47,14 @@ export const appletServices: AppletServices = {
     const client = new TempoClient(appletClient, { role_name: ROLE_NAME });
     return assetInfo(link, (root) => client.getItem(root));
   },
-  searchAssets: async (
-    appletClient: AppClient,
-    _appletHash: AppletHash,
-    _weServices: WeaveServices,
-    searchFilter: string,
-    options: SearchOptions,
-  ): Promise<Array<SearchHit>> => {
-    if (!searchFilter.trim()) return [];
-    const client = new TempoClient(appletClient, { role_name: ROLE_NAME });
-    const dna = await client.dnaHash();
-    const buckets = searchBuckets(Temporal.Now.plainDateISO());
-    const reads = await Promise.all(buckets.map((b) => client.getBucket(b).catch(() => [] as Item[])));
-    // One item can be in several month buckets.
-    const items = new Map<string, Item>();
-    for (const item of reads.flat()) items.set(encodeHashToBase64(item.root), item);
-    return matchEvents([...items.values()], dna, searchFilter, options);
-  },
+  searchAssets,
   search: async (
     appletClient: AppClient,
     appletHash: AppletHash,
     weServices: WeaveServices,
     searchFilter: string,
   ): Promise<Array<WAL>> => {
-    const hits = await appletServices.searchAssets!(
+    const hits = await searchAssets(
       appletClient,
       appletHash,
       weServices,

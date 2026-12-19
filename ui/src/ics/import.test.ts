@@ -102,6 +102,81 @@ describe('fromIcs', () => {
     expect(events[0].uid).toBeTruthy();
   });
 
+  it('gives an event without UID the same uid on every import', () => {
+    const file = wrap(vevent('DTSTART:20270301T100000Z', 'DTEND:20270301T110000Z', 'SUMMARY:A').replace('UID:u1\r\n', ''));
+    const first = fromIcs(file, 'UTC').events[0].uid;
+    expect(first).toBeTruthy();
+    expect(fromIcs(file, 'UTC').events[0].uid).toBe(first);
+  });
+
+  it('gives events without UID but with other times other uids', () => {
+    const a = vevent('DTSTART:20270301T100000Z', 'DTEND:20270301T110000Z', 'SUMMARY:A').replace('UID:u1\r\n', '');
+    const b = vevent('DTSTART:20270302T100000Z', 'DTEND:20270302T110000Z', 'SUMMARY:A').replace('UID:u1\r\n', '');
+    const { events } = fromIcs(wrap(a, b), 'UTC');
+    expect(new Set(events.map((e) => e.uid)).size).toBe(2);
+  });
+
+  it('keeps the first of two events with one uid in a file and counts the other', () => {
+    const { events, skipped } = fromIcs(wrap(
+      vevent('DTSTART:20270301T100000Z', 'DTEND:20270301T110000Z', 'SUMMARY:First'),
+      vevent('DTSTART:20270302T100000Z', 'DTEND:20270302T110000Z', 'SUMMARY:Second'),
+    ), 'UTC');
+    expect(events.map((e) => e.title)).toEqual(['First']);
+    expect(skipped).toBe(1);
+  });
+
+  it('ends a timed event without DTEND or DURATION one hour later, and an all-day one a day later', () => {
+    const { events } = fromIcs(wrap(
+      vevent('DTSTART:20270301T100000Z', 'SUMMARY:Timed'),
+      vevent('DTSTART;VALUE=DATE:20270301', 'SUMMARY:Day').replace('UID:u1', 'UID:u2'),
+    ), 'UTC');
+    expect(events[0]).toMatchObject({ start: '2027-03-01T10:00', end: '2027-03-01T11:00' });
+    expect(events[1]).toMatchObject({ start: '2027-03-01', end: '2027-03-02', allDay: true });
+  });
+
+  it('adds the hours of DURATION as exact time across a change of clock', () => {
+    // Europe/Berlin moves its clocks forward at 02:00 on 28 March 2027.
+    const { events } = fromIcs(wrap(vevent('DTSTART;TZID=Europe/Berlin:20270328T013000', 'DURATION:PT2H', 'SUMMARY:Night')), 'UTC');
+    expect(events[0]).toMatchObject({ start: '2027-03-28T01:30', end: '2027-03-28T04:30', tz: 'Europe/Berlin' });
+  });
+
+  it('adds the days of DURATION as calendar days across a change of clock', () => {
+    const { events } = fromIcs(wrap(vevent('DTSTART;TZID=Europe/Berlin:20270327T100000', 'DURATION:P1D', 'SUMMARY:Day')), 'UTC');
+    expect(events[0]).toMatchObject({ start: '2027-03-27T10:00', end: '2027-03-28T10:00' });
+  });
+
+  it('reads all-day removed dates of an all-day series', () => {
+    const { events } = fromIcs(wrap(vevent(
+      'DTSTART;VALUE=DATE:20270301', 'DTEND;VALUE=DATE:20270302', 'RRULE:FREQ=DAILY;COUNT=3', 'EXDATE;VALUE=DATE:20270302', 'SUMMARY:D',
+    )), 'UTC');
+    expect(events[0].exdates).toEqual(['2027-03-02']);
+  });
+
+  const series = vevent('DTSTART:20270301T100000Z', 'DTEND:20270301T110000Z', 'RRULE:FREQ=DAILY;COUNT=3', 'SUMMARY:S');
+
+  it('counts a change that turns a timed occurrence into an all-day one, and keeps the series', () => {
+    const { events, skipped } = fromIcs(wrap(series, vevent(
+      'RECURRENCE-ID:20270302T100000Z', 'DTSTART;VALUE=DATE:20270302', 'DTEND;VALUE=DATE:20270303', 'SUMMARY:All day',
+    )), 'UTC');
+    expect(events[0].overrides).toBeUndefined();
+    expect(skipped).toBe(1);
+  });
+
+  it('counts a change for this and the following occurrences, which Tempo cannot hold', () => {
+    const { events, skipped } = fromIcs(wrap(series, vevent(
+      'RECURRENCE-ID;RANGE=THISANDFUTURE:20270302T100000Z', 'DTSTART:20270302T120000Z', 'DTEND:20270302T130000Z', 'SUMMARY:Later',
+    )), 'UTC');
+    expect(events[0].overrides).toBeUndefined();
+    expect(skipped).toBe(1);
+  });
+
+  it('counts a change whose RECURRENCE-ID has an unknown zone', () => {
+    const { skipped } = fromIcs(wrap(series, vevent(
+      'RECURRENCE-ID;TZID=Mars/Olympus:20270302T100000', 'DTSTART:20270302T120000Z', 'DTEND:20270302T130000Z', 'SUMMARY:Later',
+    )), 'UTC');
+    expect(skipped).toBe(1);
+  });
+
   it('throws for text that is not iCalendar', () => {
     expect(() => fromIcs('hello', 'UTC')).toThrow('Not an iCalendar file');
   });

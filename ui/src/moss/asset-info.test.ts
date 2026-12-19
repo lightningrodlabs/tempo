@@ -39,10 +39,22 @@ describe('assetInfo', () => {
     const name = async (view: 'month' | 'week' | '4days' | 'day', date?: string) =>
       (await assetInfo({ kind: 'view', view, date }, none))?.name;
     expect(await name('week', '2027-03-01')).toBe('Calendar, week of 1 Mar 2027');
+    // The week starts on Monday, as in the calendar: a Wednesday names its Monday.
+    expect(await name('week', '2027-03-03')).toBe('Calendar, week of 1 Mar 2027');
+    expect(await name('week', '2027-03-07')).toBe('Calendar, week of 1 Mar 2027');
     expect(await name('month', '2027-03-01')).toBe('Calendar, March 2027');
     expect(await name('4days', '2027-03-01')).toBe('Calendar, 4 days from 1 Mar 2027');
     expect(await name('day', '2027-03-01')).toBe('Calendar, 1 Mar 2027');
     expect(await name('week')).toBe('Calendar');
     expect((await assetInfo({ kind: 'view', view: 'day', date: '2027-03-01' }, none))?.icon_src).toMatch(/^data:image\/svg\+xml/);
+  });
+});
+
+describe('assetInfo reads', () => {
+  it('gives undefined when the read throws at once instead of rejecting', async () => {
+    const throws = (() => {
+      throw new Error('no client');
+    }) as unknown as (root: ActionHash) => Promise<Item | null>;
+    expect(await assetInfo({ kind: 'event', root: new Uint8Array(39) }, throws)).toBeUndefined();
   });
 });

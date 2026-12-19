@@ -195,3 +195,16 @@ describe('CalendarStore busy and hidden', () => {
     expect(get(cal.bands)).toEqual([]);
   });
 });
+
+describe('CalendarStore view range', () => {
+  it('keeps the exact days of the view, without the padding of the read range', async () => {
+    const a = group('a');
+    const cal = new CalendarStore([a.g], 'Europe/Berlin', settings());
+    await cal.setRange(Temporal.PlainDate.from('2027-03-01'), Temporal.PlainDate.from('2027-03-07'));
+    expect(cal.viewRange()!.from.toString()).toBe('2027-02-28T23:00:00Z');
+    expect(cal.viewRange()!.to.toString()).toBe('2027-03-07T23:00:00Z');
+  });
+  it('has no view range before the first one', () => {
+    expect(new CalendarStore([group('a').g], 'UTC', settings()).viewRange()).toBeUndefined();
+  });
+});

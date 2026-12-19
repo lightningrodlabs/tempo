@@ -70,8 +70,11 @@ export function changedSince(opened: ActionHash, current: Item): boolean {
   return current.deleted || encodeHashToBase64(current.latest) !== encodeHashToBase64(opened);
 }
 
+/** The bucket that holds every repeating event, whatever its dates. */
+export const REPEATING_BUCKET = `${KIND}.repeating`;
+
 export function eventBuckets(e: EventContent): string[] {
-  return isRepeating(e) ? [`${KIND}.repeating`] : bucketsFor(KIND, e);
+  return isRepeating(e) ? [REPEATING_BUCKET] : bucketsFor(KIND, e);
 }
 /** How long a signal item shows without a read that confirms it. */
 const OVERLAY_MS = 60_000;

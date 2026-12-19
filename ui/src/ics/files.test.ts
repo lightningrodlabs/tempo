@@ -26,9 +26,25 @@ describe('visibleEvents', () => {
     ]);
     expect(out).toEqual([series, ev({ uid: 'u2' })]);
   });
-  it('keeps the same root of two groups apart', () => {
+  it('writes an event that two groups hold once, as a file holds one event per uid', () => {
     const e = ev();
-    expect(visibleEvents([cal('g1', item(1, e), e), cal('g2', item(1, e), e)])).toHaveLength(2);
+    expect(visibleEvents([cal('g1', item(1, e), e), cal('g2', item(1, e), e)])).toHaveLength(1);
+  });
+  it('keeps events without a uid apart', () => {
+    const a = ev({ uid: undefined });
+    const b = ev({ uid: undefined, title: 'B' });
+    expect(visibleEvents([cal('g', item(1, a), a), cal('g', item(2, b), b)])).toHaveLength(2);
+  });
+  it('leaves out events outside the range of the view', () => {
+    const range = { from: Temporal.Instant.from('2027-03-01T00:00Z'), to: Temporal.Instant.from('2027-03-08T00:00Z') };
+    const before = ev({ uid: 'b', start: '2027-02-28T10:00', end: '2027-02-28T11:00' });
+    const inside = ev({ uid: 'i' });
+    const across = ev({ uid: 'x', start: '2027-02-28T23:00', end: '2027-03-01T01:00' });
+    const after = ev({ uid: 'a', start: '2027-03-08T00:00', end: '2027-03-08T01:00' });
+    const day = ev({ uid: 'd', allDay: true, tz: undefined, start: '2027-03-07', end: '2027-03-08' });
+    const dayAfter = ev({ uid: 'e', allDay: true, tz: undefined, start: '2027-03-08', end: '2027-03-09' });
+    const all = [before, inside, across, after, day, dayAfter].map((e, i) => cal('g', item(i + 1, e), e));
+    expect(visibleEvents(all, range, 'UTC').map((e) => e.uid)).toEqual(['i', 'x', 'd']);
   });
   it('is empty without items', () => expect(visibleEvents([])).toEqual([]));
 });

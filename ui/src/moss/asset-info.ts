@@ -20,7 +20,8 @@ function viewName(view: ViewName, date: string | undefined): string {
     case 'month':
       return `Calendar, ${MONTHS[d.month - 1]} ${d.year}`;
     case 'week':
-      return `Calendar, week of ${short(d)}`;
+      // The calendar's week starts on Monday, the Schedule-X default.
+      return `Calendar, week of ${short(d.subtract({ days: d.dayOfWeek - 1 }))}`;
     case '4days':
       return `Calendar, 4 days from ${short(d)}`;
     case 'day':
@@ -39,7 +40,10 @@ export async function assetInfo(
   getItem: (root: ActionHash) => Promise<Item | null>,
 ): Promise<AssetInfo | undefined> {
   if (link.kind === 'view') return { name: viewName(link.view, link.date), icon_src: ICON_SRC };
-  const item = await getItem(link.root).catch(() => null);
+  // A read that throws at once counts as a failed read, like one that rejects.
+  const item = await Promise.resolve()
+    .then(() => getItem(link.root))
+    .catch(() => null);
   if (!item || item.deleted || item.record.kind !== 'event') return undefined;
   const event = parseEvent(item.record.content);
   if (!event) return undefined;

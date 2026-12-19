@@ -19,5 +19,7 @@ export function withWals(e: EventContent, wals: WAL[]): EventContent {
   const { assets: _assets, ...rest } = e;
   if (wals.length === 0) return rest;
   const before = new Map((e.assets ?? []).map((a) => [a.wal, a]));
-  return { ...rest, assets: wals.map((w) => { const s = stringifyWal(w); return before.get(s) ?? { wal: s }; }) };
+  // A link given twice is kept once.
+  const links = [...new Set(wals.map((w) => stringifyWal(w)))];
+  return { ...rest, assets: links.map((s) => before.get(s) ?? { wal: s }) };
 }

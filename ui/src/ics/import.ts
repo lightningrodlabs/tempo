@@ -47,13 +47,23 @@ function endOf(vevent: ICAL.Component, start: Wall, deviceTz: string): string | 
     return start.allDay ? dtend.value : inZone(dtend, start.tz!);
   }
   const duration = vevent.getFirstPropertyValue('duration');
-  const seconds = duration instanceof ICAL.Duration ? duration.toSeconds() : undefined;
+  const d = duration instanceof ICAL.Duration ? duration : undefined;
   if (start.allDay) {
-    const days = seconds === undefined ? 1 : Math.ceil(seconds / 86400);
+    const days = d === undefined ? 1 : Math.ceil(d.toSeconds() / 86400);
     return Temporal.PlainDate.from(start.value).add({ days }).toString();
   }
+  if (!d) return Temporal.PlainDateTime.from(start.value).add({ hours: 1 }).toString({ smallestUnit: 'minute' });
+  // RFC 5545: weeks and days are calendar days, hours, minutes and seconds are exact time.
+  const sign = d.isNegative ? -1 : 1;
   return Temporal.PlainDateTime.from(start.value)
-    .add({ seconds: seconds ?? 3600 })
+    .toZonedDateTime(start.tz!)
+    .add({
+      days: sign * (d.weeks * 7 + d.days),
+      hours: sign * d.hours,
+      minutes: sign * d.minutes,
+      seconds: sign * d.seconds,
+    })
+    .toPlainDateTime()
     .toString({ smallestUnit: 'minute' });
 }
 
@@ -66,6 +76,17 @@ const str = (vevent: ICAL.Component, name: string): string | undefined => {
   return typeof v === 'string' && v ? v : undefined;
 };
 
+/**
+ * A uid for an event without UID, the same on each import of the same event, so that a second
+ * import finds it. Made from the title, the start and the rule.
+ */
+function stableUid(vevent: ICAL.Component): string {
+  const key = ['summary', 'dtstart', 'rrule'].map((n) => vevent.getFirstProperty(n)?.toICALString() ?? '').join('\n');
+  let h = 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 0x01000193) >>> 0;
+  return `tempo-import-${h.toString(16).padStart(8, '0')}`;
+}
+
 function toEvent(vevent: ICAL.Component, deviceTz: string): EventContent | undefined {
   const [start] = wallsOf(vevent, 'dtstart', deviceTz);
   if (!start) return undefined;
@@ -77,7 +98,7 @@ function toEvent(vevent: ICAL.Component, deviceTz: string): EventContent | undef
     tags: tagsOf(vevent),
     start: start.value,
     end,
-    uid: str(vevent, 'uid') ?? crypto.randomUUID(),
+    uid: str(vevent, 'uid') ?? stableUid(vevent),
   };
   if (start.allDay) e.allDay = true;
   else e.tz = start.tz;
@@ -147,7 +168,8 @@ export function fromIcs(
     }
     try {
       const e = toEvent(vevent, deviceTz);
-      if (e) events.push(e);
+      // Two events with one uid in a file: the first is kept, as the uid names one event.
+      if (e && !events.some((x) => x.uid === e.uid)) events.push(e);
       else skipped++;
     } catch {
       skipped++;
@@ -157,15 +179,22 @@ export function fromIcs(
     try {
       const uid = str(vevent, 'uid');
       const series = events.find((e) => e.uid === uid && isRepeating(e));
+      // A change without its series is dropped, as the file holds nothing it could change.
+      if (!series) continue;
+      // Tempo holds a change of one occurrence only, of the same kind as the series.
+      const range = vevent.getFirstProperty('recurrence-id')?.getParameter('range');
       const changed = toEvent(vevent, deviceTz);
       const [id] = wallsOf(vevent, 'recurrence-id', deviceTz);
-      if (!series || !changed || !id || id.allDay !== !!series.allDay) continue;
+      if (range || !changed || !id || id.allDay !== !!series.allDay || !!changed.allDay !== !!series.allDay) {
+        skipped++;
+        continue;
+      }
       const key = series.allDay ? id.value : inZone(id, series.tz!);
       const base = occurrenceAt(series, key).event;
       const override = diff(base, inSeriesZone(changed, series));
       if (override) series.overrides = { ...series.overrides, [key]: override };
     } catch {
-      // A change that cannot be read is dropped.
+      skipped++;
     }
   }
   const valid: EventContent[] = [];

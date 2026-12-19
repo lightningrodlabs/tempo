@@ -1,17 +1,40 @@
-import type { Temporal } from 'temporal-polyfill';
+import { Temporal } from 'temporal-polyfill';
 import { encodeHashToBase64 } from '@holochain/client';
 import type { CalendarItem } from '../event/schedulex';
 import type { EventContent } from '../event/model';
 import { parseEvent } from '../event/model';
 import type { Item } from '../tempo/client';
-import { eventBuckets } from '../store/group-store';
+import { eventBuckets, REPEATING_BUCKET } from '../store/group-store';
+import { toViewer } from '../event/time';
 
-/** One entry per series, with the series content. Occurrences of a series and busy boxes add nothing. */
-export function visibleEvents(items: CalendarItem[]): EventContent[] {
+/** Whether the occurrence `e` overlaps [from, to). All-day dates count as days in `viewerTz`. */
+function overlaps(e: EventContent, range: { from: Temporal.Instant; to: Temporal.Instant }, viewerTz: string): boolean {
+  const { start, end } = toViewer(e, viewerTz);
+  if (start instanceof Temporal.PlainDate && end instanceof Temporal.PlainDate) {
+    const first = range.from.toZonedDateTimeISO(viewerTz).toPlainDate();
+    const last = range.to.toZonedDateTimeISO(viewerTz).toPlainDate();
+    return Temporal.PlainDate.compare(start, last) < 0 && Temporal.PlainDate.compare(end, first) > 0;
+  }
+  const s = (start as Temporal.ZonedDateTime).toInstant();
+  const t = (end as Temporal.ZonedDateTime).toInstant();
+  return Temporal.Instant.compare(s, range.to) < 0 && Temporal.Instant.compare(t, range.from) > 0;
+}
+
+/**
+ * One entry per series, with the series content. Occurrences of a series and busy boxes add
+ * nothing. With `range`, only events with an occurrence in it. An event that two groups hold
+ * is written once, as a file holds one event per uid.
+ */
+export function visibleEvents(
+  items: CalendarItem[],
+  range?: { from: Temporal.Instant; to: Temporal.Instant },
+  viewerTz = 'UTC',
+): EventContent[] {
   const seen = new Set<string>();
   const out: EventContent[] = [];
   for (const i of items) {
-    const key = `${i.groupId}/${encodeHashToBase64(i.item.root)}`;
+    if (range && !overlaps(i.event, range, viewerTz)) continue;
+    const key = i.series.uid ? `uid/${i.series.uid}` : `${i.groupId}/${encodeHashToBase64(i.item.root)}`;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(i.series);
@@ -34,7 +57,7 @@ export function uidsIn(items: Iterable<Item>): Set<string> {
 export function importBuckets(events: EventContent[]): string[] {
   const buckets = new Set<string>();
   for (const e of events) for (const b of eventBuckets(e)) buckets.add(b);
-  buckets.add(eventBuckets({ rrule: 'FREQ=DAILY' } as EventContent)[0]);
+  buckets.add(REPEATING_BUCKET);
   return [...buckets];
 }
 
