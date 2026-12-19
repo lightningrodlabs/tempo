@@ -190,10 +190,22 @@
   {:else if !formShown && item && shown}
     <EventView {group} {item} {occurrence} event={shown} viewerTz={calendar.viewerTz} />
     <div slot="footer" class="footer">
-      {#if provisional}<div class="note">This change is still arriving. You can edit it in a moment.</div>{/if}
       <div class="buttons">
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
         <sl-button on:click={duplicate}>Duplicate</sl-button>
+        <!-- The space is kept when hidden, so the dialog does not change size. -->
+        <span
+          class="arriving"
+          class:on={provisional}
+          role="img"
+          aria-hidden={!provisional}
+          aria-label="This change is still arriving. You can edit it in a moment."
+          title={provisional ? 'This change is still arriving. You can edit it in a moment.' : undefined}
+        >
+          <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
+            <path fill="currentColor" d="M8 3a5 5 0 0 0-4.55 2.92.5.5 0 1 1-.91-.42A6 6 0 0 1 13.5 4.1V2.5a.5.5 0 0 1 1 0v3a.5.5 0 0 1-.5.5h-3a.5.5 0 0 1 0-1h1.67A5 5 0 0 0 8 3zM2 10a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 0 1H3.83a5 5 0 0 0 8.72-.92.5.5 0 1 1 .91.42A6 6 0 0 1 2.5 11.9v1.6a.5.5 0 0 1-1 0v-3A.5.5 0 0 1 2 10z" />
+          </svg>
+        </span>
         <span class="spacer"></span>
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
         <sl-button on:click={close}>Close</sl-button>
@@ -250,12 +262,27 @@
   .spacer {
     flex: 1;
   }
-  .note {
-    font-size: 13px;
-    color: #555;
-  }
   .prefix {
     display: inline-flex;
     margin-right: 6px;
+  }
+  .arriving {
+    display: inline-flex;
+    color: var(--sl-color-neutral-500);
+    visibility: hidden;
+  }
+  .arriving.on {
+    visibility: visible;
+    animation: spin 1.5s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .arriving.on {
+      animation: none;
+    }
   }
 </style>
