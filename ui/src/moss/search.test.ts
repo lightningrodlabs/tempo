@@ -9,6 +9,11 @@ const base = { v: 1, tags: [], start: '2027-03-01T10:00', end: '2027-03-01T11:00
 const ev = (extra: object) => ({ ...base, title: 'Talk', ...extra });
 
 describe('matchEvents', () => {
+  it('sets lastModified in milliseconds from the microsecond timestamp', () => {
+    const hits = matchEvents([makeItem(1, 5_000_123, ev({ title: 'Garden' }))], dna, 'garden', options);
+    expect(hits[0].lastModified).toBe(5000);
+  });
+
   it('matches the title with no matches, ignoring case', () => {
     const hits = matchEvents([makeItem(1, 1, ev({ title: 'Garden Party' }))], dna, 'garden', options);
     expect(hits).toHaveLength(1);

@@ -35,7 +35,7 @@ export function matchEvents(items: Item[], dna: DnaHash, filter: string, options
     }
     const inTitle = !!event.title && event.title.toLowerCase().includes(needle.toLowerCase());
     if (!inTitle && matches.length === 0) continue;
-    const hit: SearchHit = { wal: eventWal(dna, item.root), assetInfo: eventAssetInfo(event) };
+    const hit: SearchHit = { wal: eventWal(dna, item.root), assetInfo: eventAssetInfo(event), lastModified: Math.floor(item.timestamp / 1000) };
     if (matches.length > 0) {
       hit.matches = matches.slice(0, options.maxMatchesPerHit);
       if (matches.length > hit.matches.length) hit.matchCount = matches.length;
