@@ -6,7 +6,7 @@ import { makeItem } from '../store/fake';
 import { writable } from 'svelte/store';
 import { encodeHashToBase64 } from '@holochain/client';
 import type { Item } from '../tempo/client';
-import { linkedEvent, linkGroup, openAt, pocketGroup, pocketOccurrence, whenItem } from './open';
+import { linkedEvent, linkGroup, openAt, pocketGroup, pocketOccurrence, toolId, whenItem } from './open';
 
 const today = Temporal.PlainDate.from('2027-03-10');
 const root = new Uint8Array(39).fill(2);
@@ -158,5 +158,29 @@ describe('whenItem', () => {
     whenItem(items, root, (i) => seen.push(i))();
     items.set(new Map([[key, item]]));
     expect(seen).toEqual([]);
+  });
+});
+
+describe('toolId', () => {
+  const hash = new Uint8Array(39).fill(7);
+  it('reads the tool id of this calendar in a group view', async () => {
+    const weave: any = {
+      renderInfo: { type: 'applet-view', appletHash: hash },
+      appletInfo: async (h: Uint8Array) => (h === hash ? { appletBundleId: 'tool-x' } : undefined),
+    };
+    expect(await toolId(weave)).toBe('tool-x');
+  });
+  it('gives nothing in the merged view', async () => {
+    const weave: any = { renderInfo: { type: 'cross-group-view' }, appletInfo: async () => ({ appletBundleId: 'tool-x' }) };
+    expect(await toolId(weave)).toBeUndefined();
+  });
+  it('gives nothing when Moss cannot read the applet', async () => {
+    const weave: any = {
+      renderInfo: { type: 'applet-view', appletHash: hash },
+      appletInfo: async () => {
+        throw new Error('no');
+      },
+    };
+    expect(await toolId(weave)).toBeUndefined();
   });
 });

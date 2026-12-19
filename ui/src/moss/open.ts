@@ -1,4 +1,5 @@
 import { encodeHashToBase64, type ActionHash, type DnaHash } from '@holochain/client';
+import type { WeaveClient } from '@theweave/api';
 import type { Readable } from 'svelte/store';
 import { Temporal } from 'temporal-polyfill';
 import type { GroupStore } from '../store/group-store';
@@ -92,4 +93,18 @@ export function whenItem(items: Readable<Map<string, Item>>, root: ActionHash, f
     done = true;
     stop?.();
   };
+}
+
+/**
+ * The tool id that opens the merged view, read inside one group's calendar. Moss passes it
+ * as `appletBundleId`. Undefined in the merged view, or when Moss cannot read the applet.
+ */
+export async function toolId(weave: WeaveClient): Promise<string | undefined> {
+  const info = weave.renderInfo as { type: string; appletHash?: Uint8Array };
+  if (info.type !== 'applet-view' || !info.appletHash) return undefined;
+  try {
+    return (await weave.appletInfo(info.appletHash))?.appletBundleId;
+  } catch {
+    return undefined;
+  }
 }

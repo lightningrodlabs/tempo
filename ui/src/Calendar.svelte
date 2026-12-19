@@ -46,7 +46,7 @@
   import type { WAL, WeaveClient } from '@theweave/api';
   import '@theweave/elements/dist/elements/wal-to-pocket.js';
   import { scheduleXView, viewName, viewWal, type Link } from './moss/links';
-  import { linkedEvent, openAt, pocketGroup, whenItem } from './moss/open';
+  import { linkedEvent, openAt, pocketGroup, toolId, whenItem } from './moss/open';
   import { mossContext } from './contexts';
 
   export let calendar: CalendarStore;
@@ -58,6 +58,10 @@
   export let openGroup: string | undefined = undefined;
 
   setContext(mossContext, !!weave);
+
+  /** Set inside one group's calendar, so its toolbar can open the merged view. */
+  let mergedTool: string | undefined;
+  if (weave) toolId(weave).then((id) => (mergedTool = id));
 
   const tz = calendar.viewerTz;
   const eventsService = createEventsServicePlugin();
@@ -413,6 +417,9 @@
   <input type="file" accept=".ics,text/calendar" hidden bind:this={fileInput} on:change={onFile} />
   {#if weave && pocketWal}<wal-to-pocket wal={pocketWal}></wal-to-pocket>{/if}
   <VisibilityBar {calendar} />
+  {#if weave && mergedTool}
+    <sl-button class="all-groups" size="small" on:click={() => weave?.openCrossGroupMain(mergedTool ?? '')}>All groups</sl-button>
+  {/if}
 </div>
 {#if exportError}<div class="export-error">{exportError}</div>{/if}
 
@@ -446,6 +453,9 @@
     align-items: center;
     gap: 8px 16px;
     padding-bottom: 8px;
+  }
+  .all-groups {
+    margin-left: auto;
   }
   .export-error {
     color: var(--sl-color-danger-600);
