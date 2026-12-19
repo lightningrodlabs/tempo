@@ -3,14 +3,19 @@ import type {
   AppletServices,
   AssetInfo,
   RecordInfo,
+  SearchHit,
+  SearchOptions,
   WAL,
   WeaveServices,
 } from '@theweave/api';
-import type { AppClient } from '@holochain/client';
+import { encodeHashToBase64, type AppClient } from '@holochain/client';
 import { TempoClient } from './tempo/client';
 import { ROLE_NAME } from './types';
 import { parseLink } from './moss/links';
 import { assetInfo, ICON_SRC } from './moss/asset-info';
+import { matchEvents, searchBuckets } from './moss/search';
+import type { Item } from './tempo/client';
+import { Temporal } from 'temporal-polyfill';
 
 export const appletServices: AppletServices = {
   creatables: {
@@ -26,12 +31,36 @@ export const appletServices: AppletServices = {
     const client = new TempoClient(appletClient, { role_name: ROLE_NAME });
     return assetInfo(link, (root) => client.getItem(root));
   },
-  search: async (
-    _appletClient: AppClient,
+  searchAssets: async (
+    appletClient: AppClient,
     _appletHash: AppletHash,
     _weServices: WeaveServices,
-    _searchFilter: string,
+    searchFilter: string,
+    options: SearchOptions,
+  ): Promise<Array<SearchHit>> => {
+    if (!searchFilter.trim()) return [];
+    const client = new TempoClient(appletClient, { role_name: ROLE_NAME });
+    const dna = await client.dnaHash();
+    const buckets = searchBuckets(Temporal.Now.plainDateISO());
+    const reads = await Promise.all(buckets.map((b) => client.getBucket(b).catch(() => [] as Item[])));
+    // One item can be in several month buckets.
+    const items = new Map<string, Item>();
+    for (const item of reads.flat()) items.set(encodeHashToBase64(item.root), item);
+    return matchEvents([...items.values()], dna, searchFilter, options);
+  },
+  search: async (
+    appletClient: AppClient,
+    appletHash: AppletHash,
+    weServices: WeaveServices,
+    searchFilter: string,
   ): Promise<Array<WAL>> => {
-    return [];
+    const hits = await appletServices.searchAssets!(
+      appletClient,
+      appletHash,
+      weServices,
+      searchFilter,
+      { limit: 50, maxMatchesPerHit: 3 },
+    );
+    return hits.map((h) => h.wal);
   },
 };

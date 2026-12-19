@@ -2,7 +2,7 @@ import type { ActionHash } from '@holochain/client';
 import type { AssetInfo } from '@theweave/api';
 import { Temporal } from 'temporal-polyfill';
 import type { Item } from '../tempo/client';
-import { parseEvent } from '../event/model';
+import { parseEvent, type EventContent } from '../event/model';
 import iconSvg from '../../public/tempo-icon.svg?raw';
 import type { Link, ViewName } from './links';
 
@@ -28,6 +28,11 @@ function viewName(view: ViewName, date: string | undefined): string {
   }
 }
 
+/** The name and icon that Moss shows for an event. */
+export function eventAssetInfo(event: EventContent): AssetInfo {
+  return { name: event.title || 'Event', icon_src: ICON_SRC };
+}
+
 /** The name and icon that Moss shows for a link. Undefined for a missing or deleted event, one that does not parse, or a failed read. */
 export async function assetInfo(
   link: Link,
@@ -38,5 +43,5 @@ export async function assetInfo(
   if (!item || item.deleted || item.record.kind !== 'event') return undefined;
   const event = parseEvent(item.record.content);
   if (!event) return undefined;
-  return { name: event.title || 'Event', icon_src: ICON_SRC };
+  return eventAssetInfo(event);
 }
