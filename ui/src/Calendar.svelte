@@ -17,6 +17,9 @@
   import { Temporal } from 'temporal-polyfill';
   import '@schedule-x/theme-default/dist/index.css';
   import '@shoelace-style/shoelace/dist/components/button/button.js';
+  import '@shoelace-style/shoelace/dist/components/dropdown/dropdown.js';
+  import '@shoelace-style/shoelace/dist/components/menu/menu.js';
+  import '@shoelace-style/shoelace/dist/components/menu-item/menu-item.js';
   import type { CalendarStore } from './store/calendar-store';
   import type { CalendarItem } from './event/schedulex';
   import { endedIds, sameSet } from './event/ended';
@@ -26,6 +29,10 @@
   import { mayEdit } from './tempo/client';
   import EventDialog, { type EditorDraft } from './components/EventDialog.svelte';
   import MyTime from './components/MyTime.svelte';
+  import ImportDialog from './components/ImportDialog.svelte';
+  import { fromIcs } from './ics/import';
+  import { toIcs } from './ics/export';
+  import { fileName, visibleEvents } from './ics/files';
   import ScopeDialog from './components/ScopeDialog.svelte';
   import type { Scope } from './event/scope';
   import { needsScope, saveChange, type Change } from './store/save';
@@ -33,7 +40,7 @@
   import type { TimeBox } from './busy/view';
   import { backgroundEvents, boxEvent } from './busy/draw';
   import VisibilityBar from './components/VisibilityBar.svelte';
-  import { derived } from 'svelte/store';
+  import { derived, get } from 'svelte/store';
   import { snapResize, startHandle, type StartHandleOptions } from './event/start-handle';
   import { renderHour } from './event/hour-label';
   import type { WAL, WeaveClient } from '@theweave/api';
@@ -349,11 +356,52 @@
     const el = p.target instanceof Element ? p.target.closest('.sx__event') : null;
     return el ? el.getBoundingClientRect() : new DOMRect(p.x - 1, p.y - 1, 2, 2);
   }
+
+  let fileInput: HTMLInputElement;
+  let importing: { events: EventContent[]; error: string } | undefined;
+
+  function onMore(e: CustomEvent) {
+    const value = e.detail.item.value;
+    if (value === 'import') fileInput.click();
+    else if (value === 'export') exportFile();
+  }
+
+  /** Saves the events of the view as a file. A sandboxed Moss iframe may block the download. */
+  function exportFile() {
+    const text = toIcs(visibleEvents(get(calendar.events)), Temporal.Now.instant());
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/calendar' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName(Temporal.Now.plainDateISO(tz));
+    document.body.append(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  async function onFile() {
+    const file = fileInput.files?.[0];
+    fileInput.value = '';
+    if (!file) return;
+    try {
+      importing = { events: fromIcs(await file.text(), tz).events, error: '' };
+    } catch (e) {
+      importing = { events: [], error: e instanceof Error ? e.message : String(e) };
+    }
+  }
 </script>
 
 <div class="toolbar">
   <sl-button bind:this={newButton} size="small" variant="primary" on:click={newEventNow}>New event</sl-button>
   <sl-button size="small" on:click={() => (myTime = true)}>My time</sl-button>
+  <sl-dropdown>
+    <sl-button slot="trigger" size="small" caret>More</sl-button>
+    <sl-menu on:sl-select={onMore}>
+      <sl-menu-item value="import">Import .ics</sl-menu-item>
+      <sl-menu-item value="export">Export .ics</sl-menu-item>
+    </sl-menu>
+  </sl-dropdown>
+  <input type="file" accept=".ics,text/calendar" hidden bind:this={fileInput} on:change={onFile} />
   {#if weave && pocketWal}<wal-to-pocket wal={pocketWal}></wal-to-pocket>{/if}
   <VisibilityBar {calendar} />
 </div>
@@ -367,6 +415,12 @@
 
 {#if myTime}
   <MyTime {calendar} on:open={onMyTimeOpen} on:close={() => (myTime = false)} />
+{/if}
+
+{#if importing}
+  {#key importing}
+    <ImportDialog {calendar} events={importing.events} error={importing.error} on:close={() => (importing = undefined)} />
+  {/key}
 {/if}
 
 {#if draft}
