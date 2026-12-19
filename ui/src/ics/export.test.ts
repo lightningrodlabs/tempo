@@ -104,8 +104,8 @@ describe('toIcs', () => {
       const vs = parse(ics);
       const moved = vs.find((v) => v.getFirstPropertyValue('recurrence-id')?.toString().startsWith('2027-03-08'))!;
       expect(moved.getFirstPropertyValue('uid')).toBe('abc-123');
-      expect(moved.getFirstProperty('dtstart')!.getFirstValue().toString()).toBe('2027-03-08T14:00:00');
-      expect(moved.getFirstProperty('dtend')!.getFirstValue().toString()).toBe('2027-03-08T14:30:00');
+      expect(moved.getFirstProperty('dtstart')!.getFirstValue()!.toString()).toBe('2027-03-08T14:00:00');
+      expect(moved.getFirstProperty('dtend')!.getFirstValue()!.toString()).toBe('2027-03-08T14:30:00');
       expect(moved.getFirstPropertyValue('summary')).toBe('Standup');
       expect(moved.getFirstProperty('rrule')).toBeNull();
     });
@@ -115,8 +115,8 @@ describe('toIcs', () => {
       const r = vs.find((v) => v.getFirstPropertyValue('recurrence-id')?.toString().startsWith('2027-03-15'))!;
       expect(r.getFirstPropertyValue('summary')).toBe('Retro');
       expect(r.getFirstPropertyValue('location')).toBe('Lab');
-      expect(r.getFirstProperty('dtstart')!.getFirstValue().toString()).toBe('2027-03-15T10:00:00');
-      expect(r.getFirstProperty('dtend')!.getFirstValue().toString()).toBe('2027-03-15T10:30:00');
+      expect(r.getFirstProperty('dtstart')!.getFirstValue()!.toString()).toBe('2027-03-15T10:00:00');
+      expect(r.getFirstProperty('dtend')!.getFirstValue()!.toString()).toBe('2027-03-15T10:30:00');
     });
 
     it('skips overrides of removed dates', () => {
