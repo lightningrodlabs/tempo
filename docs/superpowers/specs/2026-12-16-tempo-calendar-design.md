@@ -223,6 +223,25 @@ all registered buckets.
   and 55 s confirm it. An item that no read confirms leaves the view after
   60 s. The notifier acts only on confirmed items.
 
+Windows of one person. Added on 2026-12-19.
+
+- One person can have several Tempo windows open, for example a group's
+  calendar, the merged view and an event opened from the pocket. Moss gives
+  each kind of view its own origin, so a browser channel cannot join them.
+- After each write, the store calls the zome function `announce` with the
+  items, in chunks of 20, before it signals the peers. `announce` emits
+  `TempoSignal::Saved { items }` on the person's own node. Every window of
+  the app gets it, whatever its origin. A window merges the items as
+  confirmed, because they are on its own node.
+- `recv_remote_signal` drops a `Saved` signal from a peer, so a peer cannot
+  pass its items off as the person's own write.
+- Reminders and the busy copy run in one window only. Each window asks for a
+  Web Lock, and the window that holds it runs the work. When it closes, the
+  next window takes over. A lock is per origin, which fits: reminders run only
+  in a group's view, and the busy copy only in the merged view.
+- A filter or busy setting that one window changes shows in the other
+  windows of the same origin, through the `storage` event.
+
 ### Event identity
 
 The hash chain of a record stays the truth. The content of an event adds
@@ -596,6 +615,4 @@ Each phase gets its own implementation plan.
 - A live feed link through a service.
 - Merge of two changes of one event that start from the same revision. Tempo
   notices the two updates and shows or merges them.
-- Window sync: the person's own changes reach their other open windows at
-  once, and one window runs the reminders and the busy copy.
 - Milestone 2: the mobile and standalone app.
