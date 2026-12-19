@@ -14,7 +14,6 @@
   import { getContext } from 'svelte';
   import type { WAL } from '@theweave/api';
   import '@theweave/elements/dist/elements/wal-to-pocket.js';
-  import { compactPocket } from '../moss/pocket-size';
   import '@theweave/elements/dist/elements/wal-strip.js';
   import { walsOf } from '../event/assets';
   import { mossContext } from '../contexts';
@@ -53,7 +52,7 @@
 <DialogLayout>
   <svelte:fragment slot="title">
     <h2 class="title">{event.title}</h2>
-    {#if moss && wal}<wal-to-pocket use:compactPocket wal={wal}></wal-to-pocket>{/if}
+    {#if moss && wal}<wal-to-pocket wal={wal}></wal-to-pocket>{/if}
   </svelte:fragment>
   <svelte:fragment slot="when">
     <div>{whenText(event)}</div>
@@ -106,10 +105,5 @@
   .note {
     font-size: 13px;
     color: #555;
-  }
-  /* The pocket icon is 1.4em. With compactPocket's 4px padding, 14px text makes the button 30px, the height of a small button. */
-  wal-to-pocket {
-    font-size: 14px;
-    line-height: 0;
   }
 </style>

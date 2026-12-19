@@ -45,7 +45,6 @@
   import { renderHour } from './event/hour-label';
   import type { WAL, WeaveClient } from '@theweave/api';
   import '@theweave/elements/dist/elements/wal-to-pocket.js';
-  import { compactPocket } from './moss/pocket-size';
   import { scheduleXView, viewName, viewWal, type Link } from './moss/links';
   import { linkedEvent, openAt, pocketGroup, whenItem } from './moss/open';
   import { mossContext } from './contexts';
@@ -412,7 +411,7 @@
     </sl-menu>
   </sl-dropdown>
   <input type="file" accept=".ics,text/calendar" hidden bind:this={fileInput} on:change={onFile} />
-  {#if weave && pocketWal}<wal-to-pocket use:compactPocket wal={pocketWal}></wal-to-pocket>{/if}
+  {#if weave && pocketWal}<wal-to-pocket wal={pocketWal}></wal-to-pocket>{/if}
   <VisibilityBar {calendar} />
 </div>
 {#if exportError}<div class="export-error">{exportError}</div>{/if}
@@ -538,10 +537,5 @@
   .sx-wrapper > :global(div),
   .sx-wrapper :global(.sx-svelte-calendar-wrapper) {
     height: 100%;
-  }
-  /* The pocket icon is 1.4em. With compactPocket's 4px padding, 14px text makes the button 30px, the height of a small button. */
-  wal-to-pocket {
-    font-size: 14px;
-    line-height: 0;
   }
 </style>
