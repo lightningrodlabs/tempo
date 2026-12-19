@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blocksClose, showsForm } from './dialog-mode';
+import { blocksClose, shownEvent, showsForm } from './dialog-mode';
 import { makeItem } from '../store/fake';
 import type { Item } from '../tempo/client';
 
@@ -35,5 +35,25 @@ describe('blocksClose', () => {
     expect(blocksClose(true, 'close-button')).toBe(false);
     expect(blocksClose(false, 'keyboard')).toBe(false);
     expect(blocksClose(false, 'overlay')).toBe(false);
+  });
+});
+
+describe('shownEvent', () => {
+  const old = { v: 1, title: 'Old', tags: [], start: '2027-03-01T10:00', end: '2027-03-01T11:00', tz: 'UTC' };
+  it('shows the event as the store holds it now', () => {
+    const item = makeItem(2, 2, { ...old, title: 'New', location: 'Room 2' });
+    const shown = shownEvent(item, '2027-03-01T10:00', old as any, 'UTC');
+    expect(shown.title).toBe('New');
+    expect(shown.location).toBe('Room 2');
+  });
+  it('shows the clicked occurrence of a repeating event', () => {
+    const series = { ...old, title: 'Weekly', rrule: 'FREQ=WEEKLY' };
+    const shown = shownEvent(makeItem(2, 2, series), '2027-03-08T10:00', old as any, 'UTC');
+    expect(shown.title).toBe('Weekly');
+    expect(shown.start).toBe('2027-03-08T10:00');
+  });
+  it('keeps what was opened when the store has no readable event', () => {
+    expect(shownEvent(makeItem(2, 2, {}, true), '2027-03-01T10:00', old as any, 'UTC').title).toBe('Old');
+    expect(shownEvent(undefined, '2027-03-01T10:00', old as any, 'UTC').title).toBe('Old');
   });
 });

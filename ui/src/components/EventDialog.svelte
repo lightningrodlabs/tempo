@@ -26,7 +26,7 @@
   import type { CalendarStore } from '../store/calendar-store';
   import { currentItem } from '../store/group-store';
   import { LAST_GROUP, single } from '../store/save';
-  import { blocksClose, showsForm } from '../event/dialog-mode';
+  import { blocksClose, shownEvent, showsForm } from '../event/dialog-mode';
   import { duplicateOf } from '../event/draft';
   import { isRepeating } from '../event/repeat';
   import { formFromRule, ruleForSave } from '../event/repeat-form';
@@ -68,6 +68,8 @@
   /** A new item can switch between an event and blocked time. */
   $: switchable = !eventOnly && (draft.mode === 'new' || (draft.mode === 'block' && !draft.item));
   $: occurrence = draft.mode === 'edit' && isRepeating(draft.series) ? draft.occurrence : undefined;
+  /** The event as the store holds it now, so the read-only view follows a peer's change. */
+  $: shown = draft.mode === 'edit' ? shownEvent(item, draft.occurrence, draft.event, calendar.viewerTz) : undefined;
 
   const OPTIONS = { duration: 250, easing: 'ease' };
 
@@ -185,8 +187,8 @@
   {#if draft.mode === 'block'}
     <BlockForm bind:this={blockForm} {group} {draft} settings={calendar.settings} viewerTz={calendar.viewerTz} on:close={close}>
     </BlockForm>
-  {:else if !formShown && item}
-    <EventView {group} {item} {occurrence} event={draft.event} viewerTz={calendar.viewerTz} />
+  {:else if !formShown && item && shown}
+    <EventView {group} {item} {occurrence} event={shown} viewerTz={calendar.viewerTz} />
     <div slot="footer" class="footer">
       {#if provisional}<div class="note">This change is still arriving. You can edit it in a moment.</div>{/if}
       <div class="buttons">
