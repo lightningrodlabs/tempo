@@ -13,6 +13,8 @@
 
 <script lang="ts">
   import GroupIcon from './GroupIcon.svelte';
+  import { shownGroups, startGroup } from '../store/target';
+  import { get } from 'svelte/store';
   import { createEventDispatcher, onMount } from 'svelte';
   import '@shoelace-style/shoelace/dist/components/dialog/dialog.js';
   import '@shoelace-style/shoelace/dist/components/button/button.js';
@@ -44,11 +46,13 @@
   const dispatch = createEventDispatcher<{ close: void; duplicate: EditorDraft; created: Item }>();
 
   let dialog: any;
+  /** The groups a new event can go into: those the filter shows. */
+  const targets = shownGroups(calendar.groups, get(calendar.settings.hidden).groups);
   let groupId =
     draft.groupId ??
     (draft.mode === 'block'
-      ? calendar.settings.homeGroup(calendar.groups.map((g) => g.meta.id))
-      : calendar.group(localStorage.getItem(LAST_GROUP) ?? '') ? localStorage.getItem(LAST_GROUP)! : calendar.groups[0].meta.id);
+      ? calendar.settings.homeGroup(targets.map((g) => g.meta.id))
+      : startGroup(targets, localStorage.getItem(LAST_GROUP)));
 
   $: group = calendar.group(groupId)!;
   $: items = group.items;
@@ -119,7 +123,7 @@
     const kind = value(e);
     if (draft.mode === 'new' && kind === 'block') {
       const typed: EventContent = eventForm?.snapshot() ?? draft.event;
-      groupId = calendar.settings.homeGroup(calendar.groups.map((g) => g.meta.id));
+      groupId = calendar.settings.homeGroup(targets.map((g) => g.meta.id));
       draft = { mode: 'block', block: newBlock(typed), origin: draft.origin };
     } else if (draft.mode === 'block' && !draft.item && kind === 'event') {
       const typed = blockForm?.snapshot() ?? draft.block;
@@ -170,7 +174,7 @@
       {#if showGroup}
         <sl-select class="group" label="Group" value={groupId} hoist on:sl-change={setGroup}>
           {#if selectedMeta}<span slot="prefix" class="prefix"><GroupIcon meta={selectedMeta} /></span>{/if}
-          {#each calendar.groups as g}
+          {#each targets as g}
             <sl-option value={g.meta.id}><span slot="prefix" class="prefix"><GroupIcon meta={g.meta} /></span>{g.meta.name}</sl-option>
           {/each}
         </sl-select>

@@ -1,5 +1,7 @@
 <script lang="ts">
   import GroupIcon from './GroupIcon.svelte';
+  import { shownGroups, startGroup } from '../store/target';
+  import { get } from 'svelte/store';
   import { createEventDispatcher, onMount } from 'svelte';
   import '@shoelace-style/shoelace/dist/components/dialog/dialog.js';
   import '@shoelace-style/shoelace/dist/components/button/button.js';
@@ -22,7 +24,9 @@
   const dispatch = createEventDispatcher<{ close: void }>();
 
   let dialog: any;
-  let groupId = calendar.group(localStorage.getItem(LAST_GROUP) ?? '') ? localStorage.getItem(LAST_GROUP)! : calendar.groups[0].meta.id;
+  /** The groups the file can go into: those the filter shows. */
+  const targets = shownGroups(calendar.groups, get(calendar.settings.hidden).groups);
+  let groupId = startGroup(targets, localStorage.getItem(LAST_GROUP));
   let loading = true;
   let importing = false;
   let failure = '';
@@ -84,7 +88,7 @@
     {#if calendar.groups.length > 1}
       <sl-select label="Import into" value={groupId} hoist on:sl-change={setGroup}>
             {#if selectedMeta}<span slot="prefix" class="prefix"><GroupIcon meta={selectedMeta} /></span>{/if}
-        {#each calendar.groups as g}
+        {#each targets as g}
           <sl-option value={g.meta.id}><span slot="prefix" class="prefix"><GroupIcon meta={g.meta} /></span>{g.meta.name}</sl-option>
         {/each}
       </sl-select>
