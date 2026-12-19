@@ -170,6 +170,13 @@ describe('toolId', () => {
     };
     expect(await toolId(weave)).toBe('tool-x');
   });
+  it('prefers toolCompatibilityId, which newer Moss versions send', async () => {
+    const weave: any = {
+      renderInfo: { type: 'applet-view', appletHash: hash },
+      appletInfo: async () => ({ toolCompatibilityId: 'tool-new', appletBundleId: 'tool-old' }),
+    };
+    expect(await toolId(weave)).toBe('tool-new');
+  });
   it('gives nothing in the merged view', async () => {
     const weave: any = { renderInfo: { type: 'cross-group-view' }, appletInfo: async () => ({ appletBundleId: 'tool-x' }) };
     expect(await toolId(weave)).toBeUndefined();

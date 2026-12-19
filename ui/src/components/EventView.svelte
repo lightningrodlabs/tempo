@@ -45,7 +45,7 @@
 <DialogLayout>
   <svelte:fragment slot="title">
     <h2 class="title">{event.title}</h2>
-    {#if moss && wal}<wal-to-pocket wal={wal}></wal-to-pocket>{/if}
+    {#if moss && wal}<wal-to-pocket wal={wal} size="medium" label="Add this event to the pocket"></wal-to-pocket>{/if}
   </svelte:fragment>
   <svelte:fragment slot="when">
     <div>{whenText(event)}</div>

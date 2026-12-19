@@ -419,7 +419,7 @@
     </sl-menu>
   </sl-dropdown>
   <input type="file" accept=".ics,text/calendar" hidden bind:this={fileInput} on:change={onFile} />
-  {#if weave && pocketWal}<wal-to-pocket wal={pocketWal}></wal-to-pocket>{/if}
+  {#if weave && pocketWal}<wal-to-pocket wal={pocketWal} size="small"></wal-to-pocket>{/if}
   <VisibilityBar {calendar} />
   {#if weave && merged}
     <sl-dropdown class="all-groups" placement="bottom-end">
