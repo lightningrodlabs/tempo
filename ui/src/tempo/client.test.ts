@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SignalType, type AppClient } from '@holochain/client';
+import { CellType, SignalType, type AppClient } from '@holochain/client';
 import { mayEdit, TempoClient } from './client';
 
 function fakeClient() {
@@ -25,6 +25,24 @@ describe('TempoClient', () => {
     const c = new TempoClient(f.client, { role_name: 'tempo' });
     await c.getBucket('event.2026-12');
     expect(f.calls[0]).toMatchObject({ role_name: 'tempo', zome_name: 'tempo', fn_name: 'get_bucket' });
+  });
+
+  it('reads the DNA hash of the role cell once', async () => {
+    const f = fakeClient();
+    const dna = new Uint8Array(39).fill(7);
+    let reads = 0;
+    (f.client as any).appInfo = async () => {
+      reads++;
+      return {
+        cell_info: {
+          tempo: [{ type: CellType.Provisioned, value: { cell_id: [dna, new Uint8Array(39)] } }],
+        },
+      };
+    };
+    const c = new TempoClient(f.client, { role_name: 'tempo' });
+    expect(await c.dnaHash()).toEqual(dna);
+    expect(await c.dnaHash()).toEqual(dna);
+    expect(reads).toBe(1);
   });
 
   it('reads locally by default, and from the network only when asked', async () => {

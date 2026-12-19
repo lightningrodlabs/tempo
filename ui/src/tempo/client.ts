@@ -4,6 +4,8 @@ import {
   type AgentPubKey,
   type AppClient,
   type CellId,
+  type DnaHash,
+  CellType,
 } from '@holochain/client';
 import { toPlain } from '../plain';
 
@@ -65,6 +67,25 @@ export class TempoClient {
     public client: AppClient,
     public cell: CellRef,
   ) {}
+
+  private dna?: Promise<DnaHash>;
+
+  /** The DNA hash of the cell, read once from the app info. */
+  dnaHash(): Promise<DnaHash> {
+    this.dna ??= this.findDnaHash().catch((e) => {
+      this.dna = undefined;
+      throw e;
+    });
+    return this.dna;
+  }
+
+  private async findDnaHash(): Promise<DnaHash> {
+    if ('cell_id' in this.cell) return this.cell.cell_id[0];
+    const info = await this.client.appInfo();
+    const cell = info?.cell_info[this.cell.role_name]?.find((c) => c.type === CellType.Provisioned);
+    if (!cell) throw new Error(`No cell for role ${this.cell.role_name}`);
+    return (cell.value as { cell_id: CellId }).cell_id[0];
+  }
 
   get myPubKey(): AgentPubKey {
     return this.client.myPubKey;

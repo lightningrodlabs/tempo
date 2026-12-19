@@ -7,7 +7,7 @@ import { isRepeating } from '../event/repeat';
 import type { Plan } from '../event/scope';
 import { answerRoot, responsesOf, successorAnswerRoots, type Status } from '../event/response';
 import { followForward, successorBucket } from '../event/forward';
-import type { ActionHash } from '@holochain/client';
+import type { ActionHash, DnaHash } from '@holochain/client';
 import { covers } from './revision';
 import { coalesce, SIGNAL_GAP_MS } from './sync';
 import { signalTargets, type Statuses } from './presence';
@@ -128,6 +128,11 @@ export class GroupStore {
     public client: TempoClient,
     public directory: Directory,
   ) {}
+
+  /** The DNA hash of this group's cell. */
+  dnaHash(): Promise<DnaHash> {
+    return this.client.dnaHash();
+  }
 
   /** The other members who are online, or all of them while no status is known. They get the signals. */
   private async peers(): Promise<AgentPubKey[]> {
