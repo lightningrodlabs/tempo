@@ -5,7 +5,7 @@
   import '@theweave/elements/dist/elements/weave-client-context.js';
   import type { CalendarStore } from '../store/calendar-store';
   import type { Item } from '../tempo/client';
-  import { newEvent } from '../event/draft';
+  import { newEventDraft } from '../event/draft';
   import { eventWal } from '../moss/links';
   import { mossContext } from '../contexts';
   import EventDialog, { type EditorDraft } from './EventDialog.svelte';
@@ -24,12 +24,10 @@
   $: if (weaveContext) weaveContext.weaveClient = weave;
 
   const group = calendar.groups[0];
-  const tz = calendar.viewerTz;
-  const now = Temporal.Now.zonedDateTimeISO(tz).round({ smallestUnit: 'hour', roundingMode: 'ceil' });
   const draft: EditorDraft = {
     mode: 'new',
     groupId: group.meta.id,
-    event: newEvent({ dateTime: now.toPlainDateTime().toString(), tz }),
+    event: newEventDraft(calendar.viewerTz, Temporal.Now.instant()),
   };
 
   /** Set once the event is saved, so the close that follows does not cancel. */

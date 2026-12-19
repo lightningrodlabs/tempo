@@ -21,6 +21,13 @@ describe('assetInfo', () => {
     expect(await assetInfo({ kind: 'event', root }, reader(null))).toBeUndefined();
   });
 
+  it('gives nothing when the read fails', async () => {
+    const failing = async () => {
+      throw new Error('no cell');
+    };
+    expect(await assetInfo({ kind: 'event', root }, failing)).toBeUndefined();
+  });
+
   it('gives nothing for an event whose content does not parse', async () => {
     expect(await assetInfo({ kind: 'event', root }, reader(makeItem(2, 1, { title: 'no fields' })))).toBeUndefined();
   });

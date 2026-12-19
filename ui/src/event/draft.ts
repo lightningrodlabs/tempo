@@ -70,6 +70,12 @@ export function newEvent(at: { dateTime: string; tz: string } | { date: string }
   return { v: 1, title: '', tags: [], start: fmt(start), end: fmt(start.add({ hours: 1 })), tz: at.tz };
 }
 
+/** A new untitled event of one hour in `tz`, from the next full hour after `now`. */
+export function newEventDraft(tz: string, now: Temporal.Instant): EventContent {
+  const start = now.toZonedDateTimeISO(tz).round({ smallestUnit: 'hour', roundingMode: 'ceil' });
+  return newEvent({ dateTime: start.toPlainDateTime().toString(), tz });
+}
+
 /** A copy of `e` for a new event: without the identity fields, so `createEvent` gives it a new uid. */
 export function duplicateOf(e: EventContent): EventContent {
   const { uid: _uid, replaces: _replaces, answerRoots: _answerRoots, splitFrom: _splitFrom, ...rest } = e;

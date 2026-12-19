@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addTags, duplicateOf, externalFrom, externalText, newEvent, remindersFrom, remindersText, tagsFrom, toggleAllDay } from './draft';
+import { Temporal } from 'temporal-polyfill';
+import { addTags, duplicateOf, externalFrom, externalText, newEvent, newEventDraft, remindersFrom, remindersText, tagsFrom, toggleAllDay } from './draft';
 
 const timed = { v: 1 as const, title: 'x', tags: [], start: '2026-12-17T10:00', end: '2026-12-17T11:00', tz: 'Europe/Berlin' };
 
@@ -77,5 +78,23 @@ describe('addTags', () => {
   });
   it('ignores empty text', () => {
     expect(addTags(['a'], ' , ')).toEqual(['a']);
+  });
+});
+
+describe('newEventDraft', () => {
+  const at = (iso: string) => Temporal.Instant.from(iso);
+
+  it('starts a new event at the next full hour in the zone', () => {
+    expect(newEventDraft('Europe/Berlin', at('2027-03-01T09:05:00Z'))).toMatchObject({
+      title: '', start: '2027-03-01T11:00', end: '2027-03-01T12:00', tz: 'Europe/Berlin',
+    });
+  });
+
+  it('keeps a time exactly on the hour', () => {
+    expect(newEventDraft('UTC', at('2027-03-01T10:00:00Z'))).toMatchObject({ start: '2027-03-01T10:00', end: '2027-03-01T11:00' });
+  });
+
+  it('rolls past midnight', () => {
+    expect(newEventDraft('UTC', at('2027-03-01T23:30:00Z'))).toMatchObject({ start: '2027-03-02T00:00', end: '2027-03-02T01:00' });
   });
 });

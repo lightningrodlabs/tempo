@@ -28,13 +28,13 @@ function viewName(view: ViewName, date: string | undefined): string {
   }
 }
 
-/** The name and icon that Moss shows for a link. Undefined for a missing or deleted event, or one that does not parse. */
+/** The name and icon that Moss shows for a link. Undefined for a missing or deleted event, one that does not parse, or a failed read. */
 export async function assetInfo(
   link: Link,
   getItem: (root: ActionHash) => Promise<Item | null>,
 ): Promise<AssetInfo | undefined> {
   if (link.kind === 'view') return { name: viewName(link.view, link.date), icon_src: ICON_SRC };
-  const item = await getItem(link.root);
+  const item = await getItem(link.root).catch(() => null);
   if (!item || item.deleted || item.record.kind !== 'event') return undefined;
   const event = parseEvent(item.record.content);
   if (!event) return undefined;
