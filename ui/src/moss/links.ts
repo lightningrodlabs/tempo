@@ -7,7 +7,7 @@ export type ViewName = 'month' | 'week' | '4days' | 'day';
 
 export type Link =
   | { kind: 'event'; root: ActionHash; occurrence?: string }
-  | { kind: 'view'; view: ViewName; date?: string };
+  | { kind: 'view'; view: ViewName; date: string };
 
 const VIEWS: ViewName[] = ['month', 'week', '4days', 'day'];
 

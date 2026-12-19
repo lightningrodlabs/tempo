@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { get } from 'svelte/store';
+import { encodeHashToBase64 } from '@holochain/client';
 import { GroupStore } from './group-store';
 import { FakeTempo, makeItem } from './fake';
 import { CHANGED, needsScope, rebase, saveChange, type Change } from './save';
@@ -22,6 +24,9 @@ describe('saveChange', () => {
     const created = await saveChange(g, { kind: 'create', event: ev('New'), edit: 'Anyone', people: [] });
     expect(created).toBeDefined();
     expect(JSON.parse(created!.record.content).title).toBe('New');
+    // The root names the event in links, so the store must hold the created item under it.
+    expect(created!.root).toBeInstanceOf(Uint8Array);
+    expect(get(g.items).has(encodeHashToBase64(created!.root))).toBe(true);
   });
 
   it('a rule change replaces the record and keeps the series', async () => {

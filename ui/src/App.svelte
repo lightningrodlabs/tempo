@@ -112,7 +112,7 @@
         const me = encodeHashToBase64(mossCalendar.groups[0].client.myPubKey);
         stopWindows.push(settings.watchOtherWindows(window));
         openLink = wal ? parseLink(wal) : undefined;
-        if (openLink?.kind === 'event') openGroup = (await linkGroup(mossCalendar.groups, wal?.hrl[0])).meta.id;
+        if (openLink?.kind === 'event') openGroup = (await linkGroup(mossCalendar.groups, wal?.hrl[0]))?.meta.id;
         if (info.type !== 'applet-view' && mossCalendar.groups.length > 1) {
           // One window writes the busy copy, though several can show the merged view.
           const calendar = mossCalendar;

@@ -37,6 +37,12 @@ describe('links', () => {
     expect(parseLink({ hrl: [dna, 'x'] } as unknown as WAL)).toBeUndefined();
   });
 
+  it('reads an event link whose context is not an object as the whole event', () => {
+    for (const context of ['text', 5, null, []]) {
+      expect(parseLink({ hrl: [dna, root], context } as unknown as WAL)).toEqual({ kind: 'event', root, occurrence: undefined });
+    }
+  });
+
   it('drops a non-string occurrence and keeps the event', () => {
     const wal = { hrl: [dna, root], context: { occurrence: 5 } } as WAL;
     expect(parseLink(wal)).toEqual({ kind: 'event', root, occurrence: undefined });

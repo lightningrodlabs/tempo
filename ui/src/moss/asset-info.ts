@@ -13,8 +13,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 
 const short = (d: Temporal.PlainDate) => `${d.day} ${MONTHS[d.month - 1].slice(0, 3)} ${d.year}`;
 
-function viewName(view: ViewName, date: string | undefined): string {
-  if (!date) return 'Calendar';
+function viewName(view: ViewName, date: string): string {
   const d = Temporal.PlainDate.from(date);
   switch (view) {
     case 'month':

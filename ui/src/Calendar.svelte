@@ -46,7 +46,7 @@
   import type { WAL, WeaveClient } from '@theweave/api';
   import '@theweave/elements/dist/elements/wal-to-pocket.js';
   import { scheduleXView, viewName, viewWal, type Link } from './moss/links';
-  import { linkedEvent, openAt, openGroupMain, pocketGroup, toolId, whenItem } from './moss/open';
+  import { latestOnly, linkedEvent, openAt, openGroupMain, pocketGroup, toolId, whenItem } from './moss/open';
   import GroupIcon from './components/GroupIcon.svelte';
   import { mossContext } from './contexts';
 
@@ -221,17 +221,20 @@
   /** The link to the view on the screen, for the pocket button. */
   let pocketWal: WAL | undefined;
 
+  /** Sets the pocket link from the newest call only, so a slow DNA read cannot leave an old link. */
+  const setPocket = latestOnly<WAL>((wal) => (pocketWal = wal));
   function updatePocket() {
     if (!weave || !sxState) return;
     const view = viewName(sxState.calendarState.view.value);
     const date = sxState.datePickerState.selectedDate.value as Temporal.PlainDate;
     if (!view) return;
     const ids = calendar.groups.map((g) => g.meta.id);
-    pocketGroup(calendar.groups, calendar.settings.homeGroup(ids))
-      .dnaHash()
-      .then((dna) => (pocketWal = viewWal(dna, view, date.toString())))
-      .catch(report);
+    const dna = pocketGroup(calendar.groups, calendar.settings.homeGroup(ids)).dnaHash();
+    setPocket(dna.then((d) => viewWal(d, view, date.toString()))).catch(report);
   }
+  // The toolbar link belongs to the home group, so it follows a change of the home group.
+  const homeChanged = calendar.settings.homeChanged;
+  $: $homeChanged, updatePocket();
 
   const calendarApp = createCalendar(
     {

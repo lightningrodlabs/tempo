@@ -36,7 +36,7 @@ describe('assetInfo', () => {
     const none = async () => {
       throw new Error('read');
     };
-    const name = async (view: 'month' | 'week' | '4days' | 'day', date?: string) =>
+    const name = async (view: 'month' | 'week' | '4days' | 'day', date: string) =>
       (await assetInfo({ kind: 'view', view, date }, none))?.name;
     expect(await name('week', '2027-03-01')).toBe('Calendar, week of 1 Mar 2027');
     // The week starts on Monday, as in the calendar: a Wednesday names its Monday.
@@ -45,7 +45,6 @@ describe('assetInfo', () => {
     expect(await name('month', '2027-03-01')).toBe('Calendar, March 2027');
     expect(await name('4days', '2027-03-01')).toBe('Calendar, 4 days from 1 Mar 2027');
     expect(await name('day', '2027-03-01')).toBe('Calendar, 1 Mar 2027');
-    expect(await name('week')).toBe('Calendar');
     expect((await assetInfo({ kind: 'view', view: 'day', date: '2027-03-01' }, none))?.icon_src).toMatch(/^data:image\/svg\+xml/);
   });
 });

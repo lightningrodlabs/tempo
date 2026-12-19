@@ -12,7 +12,7 @@ import { eventWal, type Link, type ViewName } from './links';
 /** The view and date a link opens. An event link opens the week of today until the event is read. */
 export function openAt(link: Link, today: Temporal.PlainDate): { view: ViewName; date: Temporal.PlainDate } {
   if (link.kind === 'event') return { view: 'week', date: today };
-  return { view: link.view, date: link.date ? Temporal.PlainDate.from(link.date) : today };
+  return { view: link.view, date: Temporal.PlainDate.from(link.date) };
 }
 
 /** The group that a view link from the toolbar points to: the home group, else the first. */
@@ -22,8 +22,8 @@ export function pocketGroup(groups: GroupStore[], homeGroup: string | undefined)
 
 const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 
-/** The group whose DNA is the link's DNA, else the first group. */
-export async function linkGroup(groups: GroupStore[], dna: DnaHash | undefined): Promise<GroupStore> {
+/** The group whose DNA is the link's DNA, else the first group. Undefined without groups. */
+export async function linkGroup(groups: GroupStore[], dna: DnaHash | undefined): Promise<GroupStore | undefined> {
   if (dna) {
     const hashes = await Promise.all(groups.map((g) => g.dnaHash().catch(() => undefined)));
     const i = hashes.findIndex((h) => !!h && sameBytes(h, dna));
@@ -119,4 +119,17 @@ export function openGroupMain(weave: WeaveClient, groupId: string): Promise<void
 /** The pocket link to an event, or to the clicked occurrence of a repeating event. */
 export async function eventLink(group: GroupStore, item: Item, series: EventContent | undefined, occurrence: string | undefined): Promise<WAL> {
   return eventWal(await group.dnaHash(), item.root, pocketOccurrence(series, occurrence));
+}
+
+/**
+ * A setter for a value that arrives later. A result that arrives after a newer call has started is
+ * dropped, so a slow first read cannot overwrite a newer value.
+ */
+export function latestOnly<T>(set: (value: T) => void): (value: Promise<T>) => Promise<void> {
+  let calls = 0;
+  return async (value) => {
+    const call = ++calls;
+    const v = await value;
+    if (call === calls) set(v);
+  };
 }

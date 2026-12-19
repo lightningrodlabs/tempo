@@ -22,8 +22,11 @@ const isStrings = (v: unknown): v is string[] =>
 export class Settings {
   private _hidden = writable<Hidden>({ groups: [], people: [] })
   private _busyChanged = writable(0)
+  private _homeChanged = writable(0)
   hidden: Readable<Hidden> = { subscribe: this._hidden.subscribe }
   busyChanged: Readable<number> = { subscribe: this._busyChanged.subscribe }
+  /** Changes when the home group changes, in this window or another. */
+  homeChanged: Readable<number> = { subscribe: this._homeChanged.subscribe }
   private count = 0
 
   constructor(private storage: Store) {
@@ -73,6 +76,7 @@ export class Settings {
       const key = (e as StorageEvent).key
       if (key === null || key === K_HIDDEN) this._hidden.set(this.readHidden())
       if (key === null || key.startsWith(K_BUSY)) this._busyChanged.set(++this.count)
+      if (key === null || key === K_HOME) this._homeChanged.set(++this.count)
     }
     target.addEventListener('storage', onStorage)
     return () => target.removeEventListener('storage', onStorage)
@@ -105,6 +109,7 @@ export class Settings {
 
   setHomeGroup(id: string) {
     this.write(K_HOME, JSON.stringify(id))
+    this._homeChanged.set(++this.count)
   }
 
   private memorySalt: string | undefined

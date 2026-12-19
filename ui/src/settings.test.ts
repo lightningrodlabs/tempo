@@ -116,3 +116,20 @@ describe('Settings between windows', () => {
     expect(get(b.hidden)).toEqual({ groups: [], people: [] })
   })
 })
+
+describe('Settings home group', () => {
+  it('reports a change of the home group, in this window and from another', () => {
+    const st = mem()
+    const a = new Settings(st)
+    const before = get(a.homeChanged)
+    a.setHomeGroup('g2')
+    expect(get(a.homeChanged)).not.toBe(before)
+    const target = new EventTarget()
+    a.watchOtherWindows(target)
+    const now = get(a.homeChanged)
+    const e = new Event('storage') as Event & { key: string }
+    e.key = 'tempo.homeGroup'
+    target.dispatchEvent(e)
+    expect(get(a.homeChanged)).not.toBe(now)
+  })
+})

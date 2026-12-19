@@ -6,7 +6,7 @@ import { makeItem } from '../store/fake';
 import { writable } from 'svelte/store';
 import { encodeHashToBase64 } from '@holochain/client';
 import type { Item } from '../tempo/client';
-import { linkedEvent, linkGroup, openAt, pocketGroup, pocketOccurrence, toolId, openGroupMain, eventLink, whenItem } from './open';
+import { linkedEvent, linkGroup, openAt, pocketGroup, pocketOccurrence, toolId, openGroupMain, eventLink, latestOnly, whenItem } from './open';
 
 const today = Temporal.PlainDate.from('2027-03-10');
 const root = new Uint8Array(39).fill(2);
@@ -36,9 +36,6 @@ describe('openAt', () => {
     });
   });
 
-  it('opens a view link without a date at today', () => {
-    expect(openAt({ kind: 'view', view: 'month' }, today)).toEqual({ view: 'month', date: today });
-  });
 
   it('opens an event link at the week of today', () => {
     expect(openAt({ kind: 'event', root }, today)).toEqual({ view: 'week', date: today });
@@ -62,6 +59,11 @@ describe('pocketGroup', () => {
 describe('linkGroup', () => {
   const a = group('a', 1);
   const b = group('b', 2);
+
+  it('gives undefined without groups', async () => {
+    expect(await linkGroup([], new Uint8Array(39).fill(1))).toBeUndefined();
+    expect(await linkGroup([], undefined)).toBeUndefined();
+  });
 
   it('gives the group with the link DNA', async () => {
     expect(await linkGroup([a, b], new Uint8Array(39).fill(2))).toBe(b);
@@ -213,5 +215,19 @@ describe('eventLink', () => {
   it('links to a single event without an occurrence', async () => {
     const wal = await eventLink(group('g', 5), makeItem(2, 1, single), single, '2027-03-01T23:30');
     expect(wal.context).toBeUndefined();
+  });
+});
+
+describe('latestOnly', () => {
+  it('drops a result that arrives after a newer call', async () => {
+    const got: string[] = [];
+    const latest = latestOnly<string>((v) => got.push(v));
+    let first!: (v: string) => void;
+    latest(new Promise<string>((r) => (first = r)));
+    latest(Promise.resolve('second'));
+    await Promise.resolve();
+    first('first');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(got).toEqual(['second']);
   });
 });

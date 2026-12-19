@@ -1,11 +1,11 @@
 import {
+  CellType,
   SignalType,
   type ActionHash,
   type AgentPubKey,
   type AppClient,
   type CellId,
   type DnaHash,
-  CellType,
 } from '@holochain/client';
 import { toPlain } from '../plain';
 
