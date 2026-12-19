@@ -15,7 +15,8 @@
   const me = encodeHashToBase64(calendar.groups[0].client.myPubKey);
   const groups = calendar.groups.length > 1 ? calendar.groups : [];
 
-  $: people = [...$names].filter(([key]) => key !== me).sort((a, b) => a[1].localeCompare(b[1]));
+  $: others = [...$names].filter(([key]) => key !== me).sort((a, b) => a[1].localeCompare(b[1]));
+  $: people = others.length > 0 ? [[me, 'You'] as [string, string], ...others] : [];
   $: active =
     groups.some((g) => $hidden.groups.includes(g.meta.id)) ||
     people.some(([key]) => $hidden.people.includes(key));
