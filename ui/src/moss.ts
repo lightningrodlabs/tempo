@@ -14,15 +14,16 @@ export function colorFor(index: number): string {
   return GROUP_COLORS[index % GROUP_COLORS.length];
 }
 
-async function groupName(weave: WeaveClient, appletHash: Uint8Array): Promise<string> {
+async function names(weave: WeaveClient, appletHash: Uint8Array): Promise<{ group: string; instance: string }> {
   try {
     const info = await weave.appletInfo(appletHash);
+    const instance = info?.appletName ?? '';
     const groupHash = info?.groupsHashes[0];
-    if (!groupHash) return 'Group';
+    if (!groupHash) return { group: 'Group', instance };
     const profile = await weave.groupProfile(groupHash);
-    return profile?.name ?? 'Group';
+    return { group: profile?.name ?? 'Group', instance };
   } catch {
-    return 'Group';
+    return { group: 'Group', instance: '' };
   }
 }
 
@@ -47,9 +48,13 @@ export async function groupsFromRenderInfo(weave: WeaveClient): Promise<MossGrou
     ];
   }
   const entries = [...(info.applets as Map<Uint8Array, { appletClient: AppClient; profilesClient: ProfilesClient }>)];
-  const named = await Promise.all(
-    entries.map(async ([hash, clients]) => ({ hash, clients, name: await groupName(weave, hash) })),
-  );
+  const found = await Promise.all(entries.map(async ([hash, clients]) => ({ hash, clients, ...(await names(weave, hash)) })));
+  const count = new Map<string, number>();
+  for (const f of found) count.set(f.group, (count.get(f.group) ?? 0) + 1);
+  const named = found.map((f) => ({
+    ...f,
+    name: (count.get(f.group) ?? 0) > 1 && f.instance ? `${f.group} · ${f.instance}` : f.group,
+  }));
   named.sort((a, b) => a.name.localeCompare(b.name));
   return named.map((n, i) => ({
     meta: { id: encodeHashToBase64(n.hash), name: n.name, color: colorFor(i) },

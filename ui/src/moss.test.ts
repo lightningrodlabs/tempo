@@ -37,4 +37,24 @@ describe('groupsFromRenderInfo', () => {
     expect(groups.map((g) => g.meta.color)).toEqual([colorFor(0), colorFor(1), colorFor(2)]);
     expect(groups[0].client).toEqual(client(2));
   });
+
+  it('adds the instance name when a group has more than one instance', async () => {
+    const weave: any = {
+      renderInfo: {
+        type: 'cross-group-view',
+        applets: new Map([
+          [h(1), { appletClient: client(1), profilesClient: profiles(1) }],
+          [h(2), { appletClient: client(2), profilesClient: profiles(2) }],
+          [h(3), { appletClient: client(3), profilesClient: profiles(3) }],
+        ]),
+      },
+      appletInfo: async (a: Uint8Array) => ({
+        appletName: ['', 'Tempo', 'Board meetings', 'Tempo'][a[0]],
+        groupsHashes: [h(a[0] === 3 ? 12 : 11)],
+      }),
+      groupProfile: async (g: Uint8Array) => ({ name: g[0] === 11 ? 'Labs' : 'Fishy' }),
+    };
+    const groups = await groupsFromRenderInfo(weave);
+    expect(groups.map((g) => g.meta.name)).toEqual(['Fishy', 'Labs · Board meetings', 'Labs · Tempo']);
+  });
 });
