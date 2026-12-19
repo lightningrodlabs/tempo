@@ -46,7 +46,8 @@
   import type { WAL, WeaveClient } from '@theweave/api';
   import '@theweave/elements/dist/elements/wal-to-pocket.js';
   import { scheduleXView, viewName, viewWal, type Link } from './moss/links';
-  import { linkedEvent, openAt, pocketGroup, toolId, whenItem } from './moss/open';
+  import { linkedEvent, openAt, openGroupMain, pocketGroup, toolId, whenItem } from './moss/open';
+  import GroupIcon from './components/GroupIcon.svelte';
   import { mossContext } from './contexts';
 
   export let calendar: CalendarStore;
@@ -62,6 +63,9 @@
   /** Set inside one group's calendar, so its toolbar can open the merged view. */
   let mergedTool: string | undefined;
   if (weave) toolId(weave).then((id) => (mergedTool = id));
+  /** In the merged view, the toolbar can open any one group's calendar. */
+  const merged = (weave?.renderInfo as { type?: string } | undefined)?.type === 'cross-group-view';
+  const onGroup = (e: CustomEvent) => weave && openGroupMain(weave, e.detail.item.value);
 
   const tz = calendar.viewerTz;
   const eventsService = createEventsServicePlugin();
@@ -417,6 +421,16 @@
   <input type="file" accept=".ics,text/calendar" hidden bind:this={fileInput} on:change={onFile} />
   {#if weave && pocketWal}<wal-to-pocket wal={pocketWal}></wal-to-pocket>{/if}
   <VisibilityBar {calendar} />
+  {#if weave && merged}
+    <sl-dropdown class="all-groups" placement="bottom-end">
+      <sl-button slot="trigger" size="small" caret>Open group</sl-button>
+      <sl-menu on:sl-select={onGroup}>
+        {#each calendar.groups as g (g.meta.id)}
+          <sl-menu-item value={g.meta.id}><span slot="prefix" class="prefix"><GroupIcon meta={g.meta} /></span>{g.meta.name}</sl-menu-item>
+        {/each}
+      </sl-menu>
+    </sl-dropdown>
+  {/if}
   {#if weave && mergedTool}
     <sl-button class="all-groups" size="small" on:click={() => weave?.openCrossGroupMain(mergedTool ?? '')}>All groups</sl-button>
   {/if}
@@ -456,6 +470,10 @@
   }
   .all-groups {
     margin-left: auto;
+  }
+  .prefix {
+    display: inline-flex;
+    margin-right: 6px;
   }
   .export-error {
     color: var(--sl-color-danger-600);

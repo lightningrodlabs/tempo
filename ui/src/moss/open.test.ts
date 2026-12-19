@@ -6,7 +6,7 @@ import { makeItem } from '../store/fake';
 import { writable } from 'svelte/store';
 import { encodeHashToBase64 } from '@holochain/client';
 import type { Item } from '../tempo/client';
-import { linkedEvent, linkGroup, openAt, pocketGroup, pocketOccurrence, toolId, whenItem } from './open';
+import { linkedEvent, linkGroup, openAt, pocketGroup, pocketOccurrence, toolId, openGroupMain, whenItem } from './open';
 
 const today = Temporal.PlainDate.from('2027-03-10');
 const root = new Uint8Array(39).fill(2);
@@ -182,5 +182,15 @@ describe('toolId', () => {
       },
     };
     expect(await toolId(weave)).toBeUndefined();
+  });
+});
+
+describe('openGroupMain', () => {
+  it('opens the calendar of the group with its applet hash', async () => {
+    const hash = new Uint8Array(39).fill(9);
+    let opened: Uint8Array | undefined;
+    const weave: any = { openAppletMain: async (h: Uint8Array) => { opened = h; } };
+    await openGroupMain(weave, encodeHashToBase64(hash));
+    expect(opened).toEqual(hash);
   });
 });

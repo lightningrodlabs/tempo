@@ -1,4 +1,4 @@
-import { encodeHashToBase64, type ActionHash, type DnaHash } from '@holochain/client';
+import { decodeHashFromBase64, encodeHashToBase64, type ActionHash, type DnaHash } from '@holochain/client';
 import type { WeaveClient } from '@theweave/api';
 import type { Readable } from 'svelte/store';
 import { Temporal } from 'temporal-polyfill';
@@ -107,4 +107,9 @@ export async function toolId(weave: WeaveClient): Promise<string | undefined> {
   } catch {
     return undefined;
   }
+}
+
+/** Opens one group's own calendar from the merged view. A group's id there is its applet hash. */
+export function openGroupMain(weave: WeaveClient, groupId: string): Promise<void> {
+  return weave.openAppletMain(decodeHashFromBase64(groupId));
 }
