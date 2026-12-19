@@ -24,6 +24,11 @@ export class FakeTempo {
     return this as unknown as TempoClient;
   }
 
+  /** The DNA of the fake group, for links to its events. */
+  async dnaHash() {
+    return new Uint8Array(39).fill(3);
+  }
+
   async getItem(root: ActionHash) {
     const key = encodeHashToBase64(root);
     this.itemReads.push(key);
