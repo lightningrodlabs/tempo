@@ -1,5 +1,5 @@
 import { decodeHashFromBase64, encodeHashToBase64, type ActionHash, type DnaHash } from '@holochain/client';
-import type { WeaveClient } from '@theweave/api';
+import type { WAL, WeaveClient } from '@theweave/api';
 import type { Readable } from 'svelte/store';
 import { Temporal } from 'temporal-polyfill';
 import type { GroupStore } from '../store/group-store';
@@ -7,7 +7,7 @@ import type { Item } from '../tempo/client';
 import { parseEvent, type EventContent } from '../event/model';
 import { isRepeating, occurrenceAt, occurrences } from '../event/repeat';
 import { toViewer } from '../event/time';
-import type { Link, ViewName } from './links';
+import { eventWal, type Link, type ViewName } from './links';
 
 /** The view and date a link opens. An event link opens the week of today until the event is read. */
 export function openAt(link: Link, today: Temporal.PlainDate): { view: ViewName; date: Temporal.PlainDate } {
@@ -112,4 +112,9 @@ export async function toolId(weave: WeaveClient): Promise<string | undefined> {
 /** Opens one group's own calendar from the merged view. A group's id there is its applet hash. */
 export function openGroupMain(weave: WeaveClient, groupId: string): Promise<void> {
   return weave.openAppletMain(decodeHashFromBase64(groupId));
+}
+
+/** The pocket link to an event, or to the clicked occurrence of a repeating event. */
+export async function eventLink(group: GroupStore, item: Item, series: EventContent | undefined, occurrence: string | undefined): Promise<WAL> {
+  return eventWal(await group.dnaHash(), item.root, pocketOccurrence(series, occurrence));
 }

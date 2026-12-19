@@ -6,7 +6,7 @@ import { makeItem } from '../store/fake';
 import { writable } from 'svelte/store';
 import { encodeHashToBase64 } from '@holochain/client';
 import type { Item } from '../tempo/client';
-import { linkedEvent, linkGroup, openAt, pocketGroup, pocketOccurrence, toolId, openGroupMain, whenItem } from './open';
+import { linkedEvent, linkGroup, openAt, pocketGroup, pocketOccurrence, toolId, openGroupMain, eventLink, whenItem } from './open';
 
 const today = Temporal.PlainDate.from('2027-03-10');
 const root = new Uint8Array(39).fill(2);
@@ -192,5 +192,19 @@ describe('openGroupMain', () => {
     const weave: any = { openAppletMain: async (h: Uint8Array) => { opened = h; } };
     await openGroupMain(weave, encodeHashToBase64(hash));
     expect(opened).toEqual(hash);
+  });
+});
+
+describe('eventLink', () => {
+  it('links to the event in the group DNA, with the occurrence of a repeating event', async () => {
+    const it2 = makeItem(2, 1, weekly);
+    const wal = await eventLink(group('g', 5), it2, weekly, '2027-03-08T10:00');
+    expect(wal.hrl[0]).toEqual(new Uint8Array(39).fill(5));
+    expect(wal.hrl[1]).toEqual(it2.root);
+    expect(wal.context).toEqual({ occurrence: '2027-03-08T10:00' });
+  });
+  it('links to a single event without an occurrence', async () => {
+    const wal = await eventLink(group('g', 5), makeItem(2, 1, single), single, '2027-03-01T23:30');
+    expect(wal.context).toBeUndefined();
   });
 });

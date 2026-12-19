@@ -17,8 +17,7 @@
   import '@theweave/elements/dist/elements/wal-strip.js';
   import { walsOf } from '../event/assets';
   import { mossContext } from '../contexts';
-  import { eventWal } from '../moss/links';
-  import { pocketOccurrence } from '../moss/open';
+  import { eventLink } from '../moss/open';
 
   export let group: GroupStore;
   export let item: Item;
@@ -40,13 +39,7 @@
   const moss = getContext<boolean | undefined>(mossContext) ?? false;
   /** The link to this event, or to this occurrence of a repeating event, for the pocket button. */
   let wal: WAL | undefined;
-  $: if (moss) linkTo(group, item, pocketOccurrence(series, occurrence));
-
-  function linkTo(g: GroupStore, it: Item, at: string | undefined) {
-    g.dnaHash()
-      .then((dna) => (wal = eventWal(dna, it.root, at)))
-      .catch((e) => console.error('[Tempo]', e));
-  }
+  $: if (moss) eventLink(group, item, series, occurrence).then((w) => (wal = w)).catch((e) => console.error('[Tempo]', e));
 </script>
 
 <DialogLayout>

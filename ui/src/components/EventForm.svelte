@@ -3,6 +3,8 @@
   import type { WAL } from '@theweave/api';
   import '@theweave/elements/dist/elements/wal-strip.js';
   import { mossContext } from '../contexts';
+  import '@theweave/elements/dist/elements/wal-to-pocket.js';
+  import { eventLink } from '../moss/open';
   import { walsOf, withWals } from '../event/assets';
   import '@shoelace-style/shoelace/dist/components/button/button.js';
   import '@shoelace-style/shoelace/dist/components/input/input.js';
@@ -62,6 +64,11 @@
   let error = '';
   /** The revision the form opened, so a save can tell if someone changed the record since. */
   const opened = draft.mode === 'edit' ? draft.item.latest : undefined;
+
+  /** The pocket link of a saved event, or of the clicked occurrence of a repeating one. */
+  let pocketWal: WAL | undefined;
+  if (getContext<boolean | undefined>(mossContext) && draft.mode === 'edit')
+    eventLink(group, draft.item, draft.series, draft.occurrence).then((w) => (pocketWal = w)).catch((e) => console.error('[Tempo]', e));
 
   /** Whether the right column shows "Find a time" instead of the people. */
   let finding = false;
@@ -199,6 +206,7 @@
 <DialogLayout>
   <svelte:fragment slot="title">
     <sl-input class="title" size="large" label="Title" placeholder="Title" value={event.title} on:sl-input={setTitle}></sl-input>
+    {#if pocketWal}<wal-to-pocket wal={pocketWal}></wal-to-pocket>{/if}
   </svelte:fragment>
   <WhenField slot="when" bind:event bind:repeat {viewerTz} />
   <svelte:fragment slot="details">
