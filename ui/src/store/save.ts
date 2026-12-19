@@ -30,11 +30,9 @@ export function needsScope(c: Change): boolean {
   return c.kind === 'delete' || c.edit === c.item.record.edit;
 }
 
-export async function saveChange(group: GroupStore, c: Change, scope?: Scope): Promise<void> {
-  if (c.kind === 'create') {
-    await group.createEvent(single(c.event), { edit: c.edit, people: c.people });
-    return;
-  }
+/** Saves a change. Returns the new item for a create, else undefined. */
+export async function saveChange(group: GroupStore, c: Change, scope?: Scope): Promise<Item | undefined> {
+  if (c.kind === 'create') return group.createEvent(single(c.event), { edit: c.edit, people: c.people });
   const base = currentItem(get(group.items), c.item);
   if (c.opened && changedSince(c.opened, base)) throw new Error(CHANGED);
   const repeating = isRepeating(c.series);

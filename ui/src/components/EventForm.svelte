@@ -17,7 +17,7 @@
   import { formFromRule, ruleForSave, type RepeatForm } from '../event/repeat-form';
   import type { Outside } from '../event/people';
   import { RULES, ruleLabel } from '../event/edit-rule';
-  import type { EditRule } from '../tempo/client';
+  import type { EditRule, Item } from '../tempo/client';
   import WhenField from './WhenField.svelte';
   import TagsField from './TagsField.svelte';
   import AnswerBar from './AnswerBar.svelte';
@@ -31,7 +31,7 @@
   export let draft: Exclude<EditorDraft, { mode: 'block' }>;
   export let viewerTz: string;
 
-  const dispatch = createEventDispatcher<{ close: void; duplicate: EditorDraft }>();
+  const dispatch = createEventDispatcher<{ close: void; duplicate: EditorDraft; created: Item }>();
   const zones: string[] = (Intl as any).supportedValuesOf?.('timeZone') ?? [viewerTz];
 
   let event: EventContent = { ...draft.event };
@@ -137,7 +137,8 @@
     error = '';
     try {
       if (c.kind === 'create') localStorage.setItem(LAST_GROUP, group.meta.id);
-      await saveChange(group, c, scope);
+      const created = await saveChange(group, c, scope);
+      if (created) dispatch('created', created);
       dispatch('close');
     } catch (e: any) {
       error = e?.message ?? String(e);

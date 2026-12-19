@@ -19,6 +19,7 @@
   import { appletServices } from './we';
   import { ROLE_NAME } from './types';
   import Calendar from './Calendar.svelte';
+  import NewEventView from './components/NewEventView.svelte';
   import NetworkOnboarding from './components/NetworkOnboarding.svelte';
   import CloneManagerActiveButton from './components/CloneManagerActiveButton.svelte';
   import { CloneManagerStore, TempoStore, directoryOf } from './stores/clone-manager-store';
@@ -57,6 +58,8 @@
   /** In Moss: the link that Moss opened Tempo with, and the group of an event link. */
   let openLink: Link | undefined;
   let openGroup: string | undefined;
+  /** In Moss: the creatable view, which shows only the dialog for a new event. */
+  let creatable: { resolve: (wal: WAL) => Promise<void>; reject: (error: any) => Promise<void>; cancel: () => Promise<void> } | undefined;
   /** Provides the weave client to the Moss elements in the calendar. */
   let weaveContext: any;
   $: if (weaveContext && weaveClient) weaveContext.weaveClient = weaveClient;
@@ -75,10 +78,11 @@
         weaveClient = await WeaveClient.connect(appletServices);
         const info = weaveClient.renderInfo;
         const view = info.type === 'applet-view' ? info.view : undefined;
-        if (view && view.type !== 'main' && view.type !== 'asset') {
-          throw new Error(`Unsupported Weave view: ${view.type}`);
+        if (view?.type === 'creatable') {
+          if (view.name !== 'event') throw new Error(`Unsupported creatable: ${view.name}`);
+          creatable = { resolve: view.resolve, reject: view.reject, cancel: view.cancel };
         }
-        const wal: WAL | undefined = view?.wal;
+        const wal: WAL | undefined = view?.type === 'creatable' ? undefined : view?.wal;
         // Moss gives each Tool instance its own cell; Tempo uses only the provisioned one.
         if (info.type === 'applet-view') {
           stopPresence = weaveClient.onPeerStatusUpdate((s) => (peerStatus = s as Statuses));
@@ -103,7 +107,7 @@
         if (info.type !== 'applet-view' && mossCalendar.groups.length > 1) {
           stopBusy = new BusySync(mossCalendar.groups, settings).start();
         }
-        if (info.type === 'applet-view') {
+        if (info.type === 'applet-view' && !creatable) {
           const weave = weaveClient;
           const notifier = new Notifier(
             mossCalendar.groups[0],
@@ -174,6 +178,8 @@
   <div class="error-screen">Failed to connect: {errorMessage}</div>
 {:else if appPhase === 'onboarding' && cloneManagerStore}
   <NetworkOnboarding cloneManagerStore={cloneManagerStore} on:complete={onOnboardingComplete} />
+{:else if mode === 'weave' && mossCalendar && creatable && weaveClient}
+  <NewEventView calendar={mossCalendar} weave={weaveClient} {...creatable} />
 {:else if mode === 'weave' && mossCalendar && !profilesStore}
   <div class="calendar-container moss">
     <weave-client-context bind:this={weaveContext}>

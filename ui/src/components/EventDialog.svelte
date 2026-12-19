@@ -38,7 +38,7 @@
   export let calendar: CalendarStore;
   export let draft: EditorDraft;
 
-  const dispatch = createEventDispatcher<{ close: void; duplicate: EditorDraft }>();
+  const dispatch = createEventDispatcher<{ close: void; duplicate: EditorDraft; created: Item }>();
 
   let dialog: any;
   let groupId =
@@ -128,6 +128,10 @@
     dispatch('duplicate', e.detail);
   }
 
+  function created(e: CustomEvent<Item>) {
+    dispatch('created', e.detail);
+  }
+
   /** A duplicate of the event as shown, with the rule of its series. */
   function duplicate() {
     if (draft.mode !== 'edit' || !item) return;
@@ -182,7 +186,7 @@
       </div>
     </div>
   {:else}
-    <EventForm bind:this={eventForm} {group} {draft} viewerTz={calendar.viewerTz} on:close={close} on:duplicate={forward}>
+    <EventForm bind:this={eventForm} {group} {draft} viewerTz={calendar.viewerTz} on:close={close} on:duplicate={forward} on:created={created}>
       <svelte:fragment slot="group">
         {#if draft.mode === 'new' && calendar.groups.length > 1}
           <sl-select class="group" label="Group" value={groupId} hoist on:sl-change={setGroup}>

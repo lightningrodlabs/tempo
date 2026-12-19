@@ -17,6 +17,13 @@ function store() {
 }
 
 describe('saveChange', () => {
+  it('a create returns the new item', async () => {
+    const { g } = store();
+    const created = await saveChange(g, { kind: 'create', event: ev('New'), edit: 'Anyone', people: [] });
+    expect(created).toBeDefined();
+    expect(JSON.parse(created!.record.content).title).toBe('New');
+  });
+
   it('a rule change replaces the record and keeps the series', async () => {
     const { fake, g } = store();
     const item = makeItem(1, 1, daily('Standup'));
@@ -60,7 +67,7 @@ describe('saveChange', () => {
     const moved = ev('A', { start: '2026-12-17T12:00', end: '2026-12-17T13:00' });
     const c: Change = { kind: 'update', item, series: ev('A'), occurrence: '2026-12-17T10:00', event: moved, edit: 'Anyone', people: [] };
     expect(needsScope(c)).toBe(false);
-    await saveChange(g, c);
+    expect(await saveChange(g, c)).toBeUndefined();
     expect(fake.updated.length).toBe(1);
     expect(JSON.parse(fake.updated[0].content)).toMatchObject({ start: '2026-12-17T12:00', end: '2026-12-17T13:00' });
   });
