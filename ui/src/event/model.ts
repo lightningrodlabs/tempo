@@ -36,6 +36,8 @@ export interface EventContent {
   replaces?: string;
   /** Roots (base64) of earlier records whose answers count for this one, nearest first, at most 50. */
   answerRoots?: string[];
+  /** Moss assets attached to the event: stringified WALs. */
+  assets?: { wal: string; [key: string]: unknown }[];
   [key: string]: unknown;
 }
 
@@ -70,6 +72,7 @@ function dropBadFields(e: Record<string, unknown>): void {
     uid: (x) => typeof x === 'string',
     replaces: (x) => typeof x === 'string',
     answerRoots: isStrings,
+    assets: (x) => Array.isArray(x) && x.every((a) => isObject(a) && typeof a.wal === 'string'),
   };
   for (const [field, check] of Object.entries(ok)) {
     if (field in e && !check(e[field])) delete e[field];

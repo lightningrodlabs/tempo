@@ -1,5 +1,9 @@
 <script lang="ts">
-  import { createEventDispatcher } from 'svelte';
+  import { createEventDispatcher, getContext } from 'svelte';
+  import type { WAL } from '@theweave/api';
+  import '@theweave/elements/dist/elements/wal-strip.js';
+  import { mossContext } from '../contexts';
+  import { walsOf, withWals } from '../event/assets';
   import '@shoelace-style/shoelace/dist/components/button/button.js';
   import '@shoelace-style/shoelace/dist/components/input/input.js';
   import '@shoelace-style/shoelace/dist/components/textarea/textarea.js';
@@ -35,6 +39,16 @@
   const zones: string[] = (Intl as any).supportedValuesOf?.('timeZone') ?? [viewerTz];
 
   let event: EventContent = { ...draft.event };
+  const moss = getContext<boolean | undefined>(mossContext) ?? false;
+  /** Whether the event opened with assets, so removing the last one must write an empty list (the old list is kept otherwise). */
+  const hadAssets = !!draft.event.assets?.length;
+  let strip: HTMLElement | undefined;
+  $: if (strip) (strip as any).wals = walsOf(event);
+
+  function setWals(e: Event) {
+    const next = withWals(event, (e as CustomEvent<{ wals: WAL[] }>).detail.wals);
+    event = hadAssets && !next.assets ? { ...next, assets: [] } : next;
+  }
   let tags: string[] = [...event.tags];
   let remindersInput = remindersText(event.reminders ?? [10]);
   let everyone = !!event.everyone;
@@ -198,6 +212,12 @@
       <div class="label">Tags</div>
       <TagsField bind:tags />
     </div>
+    {#if moss}
+      <div>
+        <div class="label">Attachments</div>
+        <wal-strip bind:this={strip} editable wide place="event" on:wals-change={setWals}></wal-strip>
+      </div>
+    {/if}
   </svelte:fragment>
   <svelte:fragment slot="right">
     {#if draft.mode === 'edit' && item}

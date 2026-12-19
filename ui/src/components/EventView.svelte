@@ -14,6 +14,8 @@
   import { getContext } from 'svelte';
   import type { WAL } from '@theweave/api';
   import '@theweave/elements/dist/elements/wal-to-pocket.js';
+  import '@theweave/elements/dist/elements/wal-strip.js';
+  import { walsOf } from '../event/assets';
   import { mossContext } from '../contexts';
   import { eventWal } from '../moss/links';
   import { pocketOccurrence } from '../moss/open';
@@ -31,6 +33,9 @@
   $: rule = series && isRepeating(series) ? describeRule(series.rrule, series) : undefined;
   $: mine = yourTime(event, viewerTz);
   $: reminders = remindersText(event.reminders ?? [10]);
+
+  let strip: HTMLElement | undefined;
+  $: if (strip) (strip as any).wals = walsOf(event);
 
   const moss = getContext<boolean | undefined>(mossContext) ?? false;
   /** The link to this event, or to this occurrence of a repeating event, for the pocket button. */
@@ -63,6 +68,9 @@
     {/if}
     {#if event.tags.length}
       <div><div class="label">Tags</div><TagsField tags={event.tags} disabled /></div>
+    {/if}
+    {#if moss && event.assets?.length}
+      <div><div class="label">Attachments</div><wal-strip bind:this={strip} wide place="event"></wal-strip></div>
     {/if}
   </svelte:fragment>
   <svelte:fragment slot="right">
