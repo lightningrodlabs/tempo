@@ -16,17 +16,17 @@ const ev = { v: 1, title: 'Standup', tags: [], start: '2026-12-17T10:00', end: '
 const peer = new Uint8Array(39).fill(9);
 
 /** Opens the dialog on an event. `theirs` makes the event one the viewer may not change, so it opens read-only. */
-async function open(opts: { theirs?: boolean; moss?: boolean } = {}) {
+async function open(opts: { theirs?: boolean; moss?: boolean; content?: object } = {}) {
   const fake = new FakeTempo();
   const g = new GroupStore({ id: 'g', name: 'g', color: '#000' }, fake.asClient(), { members: async () => [], nickname: async () => undefined });
-  const base = makeItem(1, 1, ev);
+  const base = makeItem(1, 1, { ...ev, ...opts.content });
   const item: Item = opts.theirs ? { ...base, record: { ...base.record, creator: peer, edit: 'Creator' } } : base;
   g.merge([item]);
   const m = new Map<string, string>();
   const calendar = new CalendarStore([g], 'UTC', new Settings({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) }));
   let closed = false;
   const { container, component } = render(EventDialog, {
-    props: { calendar, draft: { mode: 'edit', groupId: 'g', item, event: ev as any, occurrence: ev.start, series: ev as any } },
+    props: { calendar, draft: { mode: 'edit', groupId: 'g', item, event: { ...ev, ...opts.content } as any, occurrence: ev.start, series: { ...ev, ...opts.content } as any } },
     context: new Map([[mossContext, !!opts.moss]]),
   });
   component.$on('close', () => (closed = true));
@@ -131,5 +131,21 @@ describe('EventDialog read-only view', () => {
     await waitFor(() => expect(container.querySelector('h2.title')?.textContent).toBe('Moved'));
     expect(container.textContent).toContain('Room 2');
     await waitFor(() => expect((container.querySelector('wal-strip') as any)?.wals?.length).toBe(1));
+  });
+});
+
+describe('EventDialog attachments', () => {
+  it('saves without assets after the last attachment is removed', async () => {
+    const wal = stringifyWal({ hrl: [new Uint8Array(39).fill(4), new Uint8Array(39).fill(5)], context: undefined });
+    const { fake, container } = await open({ moss: true, content: { assets: [{ wal }] } });
+    const strip = container.querySelector('wal-strip') as any;
+    await waitFor(() => expect(strip.wals?.length).toBe(1));
+    // The strip reports the list without the removed attachment.
+    strip.dispatchEvent(new CustomEvent('wals-change', { detail: { wals: [] } }));
+    await tick();
+    button(container, 'Save').click();
+    await waitFor(() => expect(fake.updated.length).toBe(1));
+    expect(saved(fake).assets).toBeUndefined();
+    expect(saved(fake).title).toBe('Standup');
   });
 });
