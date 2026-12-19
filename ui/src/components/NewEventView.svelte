@@ -50,5 +50,5 @@
 </script>
 
 <weave-client-context bind:this={weaveContext}>
-  <EventDialog {calendar} {draft} on:created={onCreated} on:close={onClose} />
+  <EventDialog {calendar} {draft} eventOnly on:created={onCreated} on:close={onClose} />
 </weave-client-context>

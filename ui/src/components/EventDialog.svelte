@@ -37,6 +37,8 @@
 
   export let calendar: CalendarStore;
   export let draft: EditorDraft;
+  /** Hides the switch to blocked time, for the Moss creatable that makes only events. */
+  export let eventOnly = false;
 
   const dispatch = createEventDispatcher<{ close: void; duplicate: EditorDraft; created: Item }>();
 
@@ -59,7 +61,7 @@
   let formShown = false;
   $: formShown = draft.mode === 'block' || showsForm(formShown, item, group.client.myPubKey);
   /** A new item can switch between an event and blocked time. */
-  $: switchable = draft.mode === 'new' || (draft.mode === 'block' && !draft.item);
+  $: switchable = !eventOnly && (draft.mode === 'new' || (draft.mode === 'block' && !draft.item));
   $: occurrence = draft.mode === 'edit' && isRepeating(draft.series) ? draft.occurrence : undefined;
 
   const OPTIONS = { duration: 250, easing: 'ease' };
@@ -101,7 +103,7 @@
 
   /** A new event starts with the title. */
   function initialFocus(e: Event) {
-    if (e.target !== dialog || !switchable) return;
+    if (e.target !== dialog || (!switchable && draft.mode !== 'new')) return;
     const title = dialog.querySelector('sl-input.title');
     if (!title) return;
     e.preventDefault();
