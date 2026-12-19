@@ -240,6 +240,7 @@
   }
   .calendar-container {
     height: calc(100vh - 56px);
+    overflow: hidden;
     padding: 16px;
     box-sizing: border-box;
     display: flex;

@@ -321,8 +321,9 @@
 <style>
   .toolbar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 16px;
+    gap: 8px 16px;
     padding-bottom: 8px;
   }
   :global(.tempo-hour) {
@@ -393,7 +394,20 @@
   .sx-wrapper {
     flex: 1;
     min-height: 0;
+    min-width: 0;
     width: 100%;
+  }
+  /* The calendar never gets wider than the window, so the page itself does not scroll. */
+  .sx-wrapper :global(.sx__calendar-wrapper),
+  .sx-wrapper :global(.sx__calendar) {
+    min-width: 0;
+  }
+  /* The week has a true minimum width. Below it, the grid and its day headers scroll sideways together. */
+  .sx-wrapper :global(.sx__view-container) {
+    overflow-x: auto;
+  }
+  .sx-wrapper :global(.is-week-view .sx__week-wrapper) {
+    min-width: calc(var(--sx-calendar-week-grid-padding-left) + 7 * 48px);
   }
   .sx-wrapper > :global(div),
   .sx-wrapper :global(.sx-svelte-calendar-wrapper) {
