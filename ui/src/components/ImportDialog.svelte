@@ -13,6 +13,8 @@
   export let calendar: CalendarStore;
   /** The events of the file. */
   export let events: EventContent[] = [];
+  /** How many events of the file could not be read. */
+  export let skipped = 0;
   /** Why the file could not be read. */
   export let error = '';
 
@@ -83,7 +85,11 @@
         {/each}
       </sl-select>
     {#if !events.length}
-      <p>No events in this file</p>
+      {#if skipped}
+        <p>{skipped} events could not be read</p>
+      {:else}
+        <p>No events in this file</p>
+      {/if}
     {:else if loading}
       <p>Reading the group...</p>
     {:else}
@@ -91,6 +97,7 @@
         <li>{events.length} events in the file</li>
         <li>{duplicates} already in this group</li>
         <li>{fresh.length} will be imported</li>
+        {#if skipped}<li>{skipped} events could not be read</li>{/if}
       </ul>
     {/if}
     {#if failure}<div class="error">{failure}</div>{/if}

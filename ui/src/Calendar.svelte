@@ -358,7 +358,9 @@
   }
 
   let fileInput: HTMLInputElement;
-  let importing: { events: EventContent[]; error: string } | undefined;
+  let importing: { events: EventContent[]; skipped: number; error: string } | undefined;
+  /** Why the last export failed. */
+  let exportError = '';
 
   function onMore(e: CustomEvent) {
     const value = e.detail.item.value;
@@ -368,15 +370,21 @@
 
   /** Saves the events of the view as a file. A sandboxed Moss iframe may block the download. */
   function exportFile() {
-    const text = toIcs(visibleEvents(get(calendar.events)), Temporal.Now.instant());
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/calendar' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = fileName(Temporal.Now.plainDateISO(tz));
-    document.body.append(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    exportError = '';
+    try {
+      const text = toIcs(visibleEvents(get(calendar.events)), Temporal.Now.instant());
+      const url = URL.createObjectURL(new Blob([text], { type: 'text/calendar' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName(Temporal.Now.plainDateISO(tz));
+      document.body.append(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      report(e);
+      exportError = `Could not export: ${e instanceof Error ? e.message : String(e)}`;
+    }
   }
 
   async function onFile() {
@@ -384,9 +392,10 @@
     fileInput.value = '';
     if (!file) return;
     try {
-      importing = { events: fromIcs(await file.text(), tz).events, error: '' };
+      const { events, skipped } = fromIcs(await file.text(), tz);
+      importing = { events, skipped, error: '' };
     } catch (e) {
-      importing = { events: [], error: e instanceof Error ? e.message : String(e) };
+      importing = { events: [], skipped: 0, error: e instanceof Error ? e.message : String(e) };
     }
   }
 </script>
@@ -405,6 +414,7 @@
   {#if weave && pocketWal}<wal-to-pocket wal={pocketWal}></wal-to-pocket>{/if}
   <VisibilityBar {calendar} />
 </div>
+{#if exportError}<div class="export-error">{exportError}</div>{/if}
 
 <!-- svelte-ignore a11y-no-static-element-interactions -->
 <div class="sx-wrapper" bind:this={wrapper} use:startHandle={startOptions} on:pointerdown|capture={onPointerDown}>
@@ -419,7 +429,7 @@
 
 {#if importing}
   {#key importing}
-    <ImportDialog {calendar} events={importing.events} error={importing.error} on:close={() => (importing = undefined)} />
+    <ImportDialog {calendar} events={importing.events} skipped={importing.skipped} error={importing.error} on:close={() => (importing = undefined)} />
   {/key}
 {/if}
 
@@ -435,6 +445,10 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 16px;
+    padding-bottom: 8px;
+  }
+  .export-error {
+    color: var(--sl-color-danger-600);
     padding-bottom: 8px;
   }
   :global(.tempo-hour) {
