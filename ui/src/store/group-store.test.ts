@@ -449,6 +449,21 @@ describe('GroupStore', () => {
     expect(fake.relatedReads).toEqual([[b64(new Uint8Array(39).fill(3)), 'response']]);
   });
 
+  it('loadItem reads one item locally and shows it', async () => {
+    const { fake, g } = store();
+    const item = makeItem(4, 1, ev('Linked'));
+    fake.items.set(b64(item.root), item);
+    expect(await g.loadItem(item.root)).toEqual(item);
+    expect(fake.itemReads).toEqual([b64(item.root)]);
+    expect(titles(g)).toEqual(['Linked']);
+  });
+
+  it('loadItem shows nothing for a missing item', async () => {
+    const { g } = store();
+    expect(await g.loadItem(new Uint8Array(39).fill(5))).toBeNull();
+    expect(get(g.items).size).toBe(0);
+  });
+
   it('marks a deleted item and notifies', async () => {
     const { fake, g } = store();
     const item = await g.createEvent(ev('Standup'));

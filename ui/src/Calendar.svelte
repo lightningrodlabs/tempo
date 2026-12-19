@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, setContext } from 'svelte';
   import { ScheduleXCalendar } from '@schedule-x/svelte';
   import {
     createCalendar,
@@ -36,8 +36,21 @@
   import { derived } from 'svelte/store';
   import { snapResize, startHandle, type StartHandleOptions } from './event/start-handle';
   import { renderHour } from './event/hour-label';
+  import type { WAL, WeaveClient } from '@theweave/api';
+  import '@theweave/elements/dist/elements/wal-to-pocket.js';
+  import { scheduleXView, viewName, viewWal, type Link } from './moss/links';
+  import { linkedEvent, openAt, pocketGroup, whenItem } from './moss/open';
+  import { mossContext } from './contexts';
 
   export let calendar: CalendarStore;
+  /** In Moss: the client. The calendar then shows Moss elements. */
+  export let weave: WeaveClient | undefined = undefined;
+  /** A link to open: the calendar starts at its view and date, and an event link opens the event. */
+  export let open: Link | undefined = undefined;
+  /** The id of the group that an event link points to. */
+  export let openGroup: string | undefined = undefined;
+
+  setContext(mossContext, !!weave);
 
   const tz = calendar.viewerTz;
   const eventsService = createEventsServicePlugin();
@@ -186,21 +199,46 @@
   const weekView = createViewWeek();
   weekView.hasSmallScreenCompat = true;
 
+  const start = open ? openAt(open, Temporal.Now.plainDateISO(tz)) : undefined;
+
+  /** The Schedule-X state, once the calendar exists. */
+  let sxState: any;
+  /** The link to the view on the screen, for the pocket button. */
+  let pocketWal: WAL | undefined;
+
+  function updatePocket() {
+    if (!weave || !sxState) return;
+    const view = viewName(sxState.calendarState.view.value);
+    const date = sxState.datePickerState.selectedDate.value as Temporal.PlainDate;
+    if (!view) return;
+    const ids = calendar.groups.map((g) => g.meta.id);
+    pocketGroup(calendar.groups, calendar.settings.homeGroup(ids))
+      .dnaHash()
+      .then((dna) => (pocketWal = viewWal(dna, view, date.toString())))
+      .catch(report);
+  }
+
   const calendarApp = createCalendar(
     {
       views: [createViewDay(), createViewFourDays(), weekView, createViewMonthGrid(), createViewMonthAgenda()],
-      defaultView: viewWeek.name,
+      defaultView: start ? scheduleXView(start.view) : viewWeek.name,
+      selectedDate: start?.date as any,
       timezone: tz as any,
       calendars,
       events: [],
       callbacks: {
         onRangeUpdate(range) {
           calendar.setRange(range.start.toPlainDate(), range.end.toPlainDate()).catch(report);
+          updatePocket();
+        },
+        onSelectedDateUpdate() {
+          updatePocket();
         },
         onRender($app: any) {
           watchVisible($app.elements.calendarWrapper);
           const range = $app.calendarState.range.value;
           if (range) calendar.setRange(range.start.toPlainDate(), range.end.toPlainDate()).catch(report);
+          updatePocket();
         },
         onEventUpdate(updated) {
           const ci = byId.get(String(updated.id));
@@ -237,6 +275,7 @@
       createCurrentTimePlugin(),
     ],
   );
+  sxState = (calendarApp as any).$app;
   // Our own hour labels, with a small AM or PM. Schedule-X uses its default locale, en-US.
   calendarApp._setCustomComponentFn('weekGridHour', (el, props) => renderHour(el, Number(props.hour), 'en-US'));
 
@@ -253,7 +292,24 @@
     if (!sameSet(ended, endedIds(shown, Temporal.Now.instant(), tz))) show(shown);
   }, 60_000);
   const stopWatch = calendar.watch();
+
+  /** Opens the linked event when its group holds it, and shows its date. A deleted event opens nothing. */
+  function openLinked(link: Link): () => void {
+    if (link.kind !== 'event') return () => {};
+    const group = calendar.group(openGroup ?? '') ?? calendar.groups[0];
+    const stop = whenItem(group.items, link.root, (item) => {
+      const found = linkedEvent(item, link.occurrence, tz);
+      if (!found) return;
+      sxState.datePickerState.selectedDate.value = found.date;
+      draft = { mode: 'edit', groupId: group.meta.id, item, event: found.event, occurrence: found.occurrence, series: found.series };
+    });
+    group.loadItem(link.root).catch(report);
+    return stop;
+  }
+  const stopOpen = open ? openLinked(open) : () => {};
+
   onDestroy(() => {
+    stopOpen();
     unsubscribe();
     unsubscribeBands();
     clearInterval(redraw);
@@ -298,6 +354,7 @@
 <div class="toolbar">
   <sl-button bind:this={newButton} size="small" variant="primary" on:click={newEventNow}>New event</sl-button>
   <sl-button size="small" on:click={() => (myTime = true)}>My time</sl-button>
+  {#if weave && pocketWal}<wal-to-pocket wal={pocketWal}></wal-to-pocket>{/if}
   <VisibilityBar {calendar} />
 </div>
 

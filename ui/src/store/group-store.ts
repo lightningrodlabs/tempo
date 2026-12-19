@@ -424,6 +424,14 @@ export class GroupStore {
     return decodeHashFromBase64(found);
   }
 
+  /** Reads the item `root` locally and shows it. Returns it, or null when the cell does not hold it. */
+  async loadItem(root: ActionHash): Promise<Item | null> {
+    const since = this.seq;
+    const item = await this.client.getItem(root);
+    if (item) this.merge([item], since);
+    return item;
+  }
+
   /** Loads the responses to the event `root`. */
   async loadResponses(root: ActionHash): Promise<void> {
     this.merge(await this.client.getRelated(root, 'response'));

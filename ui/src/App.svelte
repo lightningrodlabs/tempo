@@ -2,7 +2,10 @@
   import { onDestroy, onMount, setContext } from 'svelte';
   import { get } from 'svelte/store';
   import { AppWebsocket, isTauriHolochain, type AppClient } from '@holochain/client';
-  import { WeaveClient, isWeaveContext, initializeHotReload } from '@theweave/api';
+  import { WeaveClient, isWeaveContext, initializeHotReload, type WAL } from '@theweave/api';
+  import '@theweave/elements/dist/elements/weave-client-context.js';
+  import { parseLink, type Link } from './moss/links';
+  import { linkGroup } from './moss/open';
   import '@holochain-open-dev/profiles/dist/elements/profiles-context.js';
   import '@holochain-open-dev/profiles/dist/elements/profile-prompt.js';
   import '@holochain-open-dev/profiles/dist/elements/create-profile.js';
@@ -51,6 +54,12 @@
 
   /** In Moss: the calendar of this group, or of all groups in the cross-group view. */
   let mossCalendar: CalendarStore | undefined = undefined;
+  /** In Moss: the link that Moss opened Tempo with, and the group of an event link. */
+  let openLink: Link | undefined;
+  let openGroup: string | undefined;
+  /** Provides the weave client to the Moss elements in the calendar. */
+  let weaveContext: any;
+  $: if (weaveContext && weaveClient) weaveContext.weaveClient = weaveClient;
 
   setContext(clientContext, { getClient: () => client });
   setContext(cloneManagerStoreContext, { getStore: () => cloneManagerStore });
@@ -65,9 +74,11 @@
       if (isWeaveContext()) {
         weaveClient = await WeaveClient.connect(appletServices);
         const info = weaveClient.renderInfo;
-        if (info.type === 'applet-view' && info.view.type !== 'main') {
-          throw new Error(`Unsupported Weave view: ${info.view.type}`);
+        const view = info.type === 'applet-view' ? info.view : undefined;
+        if (view && view.type !== 'main' && view.type !== 'asset') {
+          throw new Error(`Unsupported Weave view: ${view.type}`);
         }
+        const wal: WAL | undefined = view?.wal;
         // Moss gives each Tool instance its own cell; Tempo uses only the provisioned one.
         if (info.type === 'applet-view') {
           stopPresence = weaveClient.onPeerStatusUpdate((s) => (peerStatus = s as Statuses));
@@ -87,6 +98,8 @@
           viewerTz,
           settings,
         );
+        openLink = wal ? parseLink(wal) : undefined;
+        if (openLink?.kind === 'event') openGroup = (await linkGroup(mossCalendar.groups, wal?.hrl[0])).meta.id;
         if (info.type !== 'applet-view' && mossCalendar.groups.length > 1) {
           stopBusy = new BusySync(mossCalendar.groups, settings).start();
         }
@@ -163,7 +176,9 @@
   <NetworkOnboarding cloneManagerStore={cloneManagerStore} on:complete={onOnboardingComplete} />
 {:else if mode === 'weave' && mossCalendar && !profilesStore}
   <div class="calendar-container moss">
-    <Calendar calendar={mossCalendar} />
+    <weave-client-context bind:this={weaveContext}>
+      <Calendar calendar={mossCalendar} weave={weaveClient} open={openLink} {openGroup} />
+    </weave-client-context>
   </div>
 {:else if mode === 'weave' && mossCalendar && profilesStore}
   <profiles-context store={profilesStore}>
@@ -173,7 +188,9 @@
         <p>Create a profile to get started.</p>
       </div>
       <div class="calendar-container moss">
-        <Calendar calendar={mossCalendar} />
+        <weave-client-context bind:this={weaveContext}>
+          <Calendar calendar={mossCalendar} weave={weaveClient} open={openLink} {openGroup} />
+        </weave-client-context>
       </div>
     </profile-prompt>
   </profiles-context>

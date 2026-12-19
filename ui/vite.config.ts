@@ -43,6 +43,9 @@ export default defineConfig({
     }
   },
   plugins: [svelte(), devLog()],
+  resolve: {
+    dedupe: ['lit', '@lit/context', '@lit/localize', '@shoelace-style/shoelace', '@theweave/api'],
+  },
   build: {
     minify: false
   },

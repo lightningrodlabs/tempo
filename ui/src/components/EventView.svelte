@@ -11,6 +11,12 @@
   import AnswerBar from './AnswerBar.svelte';
   import PeopleList from './PeopleList.svelte';
   import DialogLayout from './DialogLayout.svelte';
+  import { getContext } from 'svelte';
+  import type { WAL } from '@theweave/api';
+  import '@theweave/elements/dist/elements/wal-to-pocket.js';
+  import { mossContext } from '../contexts';
+  import { eventWal } from '../moss/links';
+  import { pocketOccurrence } from '../moss/open';
 
   export let group: GroupStore;
   export let item: Item;
@@ -25,10 +31,24 @@
   $: rule = series && isRepeating(series) ? describeRule(series.rrule, series) : undefined;
   $: mine = yourTime(event, viewerTz);
   $: reminders = remindersText(event.reminders ?? [10]);
+
+  const moss = getContext<boolean | undefined>(mossContext) ?? false;
+  /** The link to this event, or to this occurrence of a repeating event, for the pocket button. */
+  let wal: WAL | undefined;
+  $: if (moss) linkTo(group, item, pocketOccurrence(series, occurrence));
+
+  function linkTo(g: GroupStore, it: Item, at: string | undefined) {
+    g.dnaHash()
+      .then((dna) => (wal = eventWal(dna, it.root, at)))
+      .catch((e) => console.error('[Tempo]', e));
+  }
 </script>
 
 <DialogLayout>
-  <h2 slot="title" class="title">{event.title}</h2>
+  <svelte:fragment slot="title">
+    <h2 class="title">{event.title}</h2>
+    {#if moss && wal}<wal-to-pocket wal={wal}></wal-to-pocket>{/if}
+  </svelte:fragment>
   <svelte:fragment slot="when">
     <div>{whenText(event)}</div>
     {#if mine}<div class="note">{mine}</div>{/if}
