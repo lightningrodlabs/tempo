@@ -55,11 +55,13 @@ function validDate(date: unknown): date is string {
 
 /** What a link points to, or undefined when it is not a link this app understands. */
 export function parseLink(wal: WAL): Link | undefined {
+  const hash = (wal?.hrl as Uint8Array[] | undefined)?.[1];
+  if (!(hash instanceof Uint8Array)) return undefined;
   const context = wal.context as { view?: unknown; date?: unknown; occurrence?: unknown } | undefined;
-  if (isNullHash(wal.hrl[1])) {
+  if (isNullHash(hash)) {
     if (!context || !VIEWS.includes(context.view as ViewName) || !validDate(context.date)) return undefined;
     return { kind: 'view', view: context.view as ViewName, date: context.date };
   }
   const occurrence = typeof context?.occurrence === 'string' ? context.occurrence : undefined;
-  return { kind: 'event', root: wal.hrl[1], occurrence };
+  return { kind: 'event', root: hash, occurrence };
 }

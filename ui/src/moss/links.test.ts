@@ -31,6 +31,12 @@ describe('links', () => {
     expect(parseLink(viewWithContext(undefined))).toBeUndefined();
   });
 
+  it('returns undefined for malformed WALs without throwing', () => {
+    expect(parseLink({ context: {} } as unknown as WAL)).toBeUndefined();
+    expect(parseLink({ hrl: [dna] } as unknown as WAL)).toBeUndefined();
+    expect(parseLink({ hrl: [dna, 'x'] } as unknown as WAL)).toBeUndefined();
+  });
+
   it('drops a non-string occurrence and keeps the event', () => {
     const wal = { hrl: [dna, root], context: { occurrence: 5 } } as WAL;
     expect(parseLink(wal)).toEqual({ kind: 'event', root, occurrence: undefined });
