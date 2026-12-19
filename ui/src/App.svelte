@@ -28,6 +28,8 @@
   import { SentLog } from './notify/sent';
   import { Settings } from './settings';
   import { BusySync } from './busy/sync';
+  import { runAsOwner } from './windows';
+  import { encodeHashToBase64 } from '@holochain/client';
   import { clientContext, cloneManagerStoreContext, storeContext } from './contexts';
 
   let client: AppClient | undefined = undefined;
@@ -47,7 +49,10 @@
   let settings: Settings | undefined;
   /** Stops the busy copy of the cross-group view. */
   let stopBusy: (() => void) | undefined;
+  /** Stops following the settings of this person's other windows. */
+  let stopWindows: (() => void)[] = [];
   onDestroy(() => {
+    for (const stop of stopWindows) stop();
     stopBusy?.();
     stopNotifier?.();
     stopPresence?.();
@@ -102,10 +107,17 @@
           viewerTz,
           settings,
         );
+        // This person's other Tempo windows of the same kind: the filter follows. Writes reach every
+        // window as a Saved signal of the node.
+        const me = encodeHashToBase64(mossCalendar.groups[0].client.myPubKey);
+        stopWindows.push(settings.watchOtherWindows(window));
         openLink = wal ? parseLink(wal) : undefined;
         if (openLink?.kind === 'event') openGroup = (await linkGroup(mossCalendar.groups, wal?.hrl[0])).meta.id;
         if (info.type !== 'applet-view' && mossCalendar.groups.length > 1) {
-          stopBusy = new BusySync(mossCalendar.groups, settings).start();
+          // One window writes the busy copy, though several can show the merged view.
+          const calendar = mossCalendar;
+          const shared = settings;
+          stopBusy = runAsOwner(`tempo:busy:${me}`, () => new BusySync(calendar.groups, shared).start());
         }
         if (info.type === 'applet-view' && !creatable) {
           if (view?.type === 'main') {
@@ -115,7 +127,8 @@
               (n) => weave.notifyFrame(n),
               new SentLog(localStorage, groups[0].meta.id),
             );
-            stopNotifier = notifier.start();
+            // One window sends the reminders of a group, though its calendar can be open in several.
+            stopNotifier = runAsOwner(`tempo:notify:${groups[0].meta.id}:${me}`, () => notifier.start());
           }
           profilesStore = new ProfilesStore(groups[0].profiles, {
             avatarMode: 'avatar-optional',

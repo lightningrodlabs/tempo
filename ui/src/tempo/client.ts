@@ -34,7 +34,11 @@ export interface Item {
   provisional?: boolean;
 }
 
-export type TempoSignal = { type: 'Changed'; items: Item[]; from?: AgentPubKey };
+/**
+ * `Changed`: a peer's write, sent to this node. `Saved`: this person's own write, emitted on this
+ * node by `announce`, which reaches every window of the person.
+ */
+export type TempoSignal = { type: 'Changed'; items: Item[]; from?: AgentPubKey } | { type: 'Saved'; items: Item[] };
 
 export type CellRef = { role_name: string } | { cell_id: CellId };
 
@@ -133,7 +137,12 @@ export class TempoClient {
     return this.call('notify', { peers, signal });
   }
 
-  /** Calls `cb` for each Changed signal of this cell's tempo zome. Returns the unsubscribe function. */
+  /** Tells every window of this person, on this node, about the items of their own write. */
+  announce(items: Item[]): Promise<void> {
+    return this.call('announce', items);
+  }
+
+  /** Calls `cb` for each Changed or Saved signal of this cell's tempo zome. Returns the unsubscribe function. */
   onSignal(cb: (signal: TempoSignal) => void): () => void {
     return this.client.on('signal', (signal: any) => {
       if (signal.type !== SignalType.App) return;
@@ -141,7 +150,7 @@ export class TempoClient {
       if (value.zome_name !== ZOME_NAME) return;
       if ('cell_id' in this.cell && value.cell_id && !sameBytes(value.cell_id[0], this.cell.cell_id[0])) return;
       const payload = value.payload;
-      if (payload && typeof payload === 'object' && payload.type === 'Changed' && Array.isArray(payload.items)) {
+      if (payload && typeof payload === 'object' && (payload.type === 'Changed' || payload.type === 'Saved') && Array.isArray(payload.items)) {
         cb(payload as TempoSignal);
       }
     }) as unknown as () => void;

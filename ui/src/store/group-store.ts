@@ -236,6 +236,14 @@ export class GroupStore {
     const items = this.queued;
     this.queued = [];
     if (items.length === 0) return;
+    // This person's other windows first: they are on this node and need no peer list.
+    for (let i = 0; i < items.length; i += SIGNAL_CHUNK) {
+      try {
+        await this.client.announce(items.slice(i, i + SIGNAL_CHUNK));
+      } catch (e) {
+        console.warn('[Tempo] announce failed', e);
+      }
+    }
     try {
       const peers = await this.peers();
       for (let i = 0; i < items.length; i += SIGNAL_CHUNK) {
@@ -556,6 +564,8 @@ export class GroupStore {
 
   private startSync(): void {
     const unsubscribe = this.client.onSignal((s) => {
+      // This person's own write, from another window: it is on this node already.
+      if (s.type === 'Saved') return this.merge(s.items);
       this.confirm(this.mergeSignal(s.items, s.from));
       this.request(true).catch((e) => console.warn('[Tempo] signal read failed', e));
     });

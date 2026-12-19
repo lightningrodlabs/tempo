@@ -67,3 +67,52 @@ describe('Settings', () => {
     expect(s.salt()).toBe(s.salt())
   })
 })
+
+describe('Settings between windows', () => {
+  /** The storage event goes only to the other windows, as in a browser. */
+  function windows() {
+    const st = mem()
+    const targets = [new EventTarget(), new EventTarget()]
+    const store = (i: number) => ({
+      getItem: st.getItem,
+      setItem: (k: string, v: string) => {
+        st.setItem(k, v)
+        const other = targets[1 - i]
+        const e = new Event('storage') as Event & { key: string }
+        e.key = k
+        other.dispatchEvent(e)
+      },
+    })
+    return { store, targets }
+  }
+
+  it('shows a filter change of another window', () => {
+    const { store, targets } = windows()
+    const a = new Settings(store(0))
+    const b = new Settings(store(1))
+    b.watchOtherWindows(targets[1])
+    a.toggleGroup('g1')
+    expect(get(b.hidden)).toEqual({ groups: ['g1'], people: [] })
+  })
+
+  it('reports a busy setting change of another window', () => {
+    const { store, targets } = windows()
+    const a = new Settings(store(0))
+    const b = new Settings(store(1))
+    b.watchOtherWindows(targets[1])
+    const before = get(b.busyChanged)
+    a.setBusy('g1', { share: false, showGroup: false })
+    expect(get(b.busyChanged)).not.toBe(before)
+    expect(b.busy('g1')).toEqual({ share: false, showGroup: false })
+  })
+
+  it('stops following after the stop function', () => {
+    const { store, targets } = windows()
+    const a = new Settings(store(0))
+    const b = new Settings(store(1))
+    const stop = b.watchOtherWindows(targets[1])
+    stop()
+    a.toggleGroup('g1')
+    expect(get(b.hidden)).toEqual({ groups: [], people: [] })
+  })
+})

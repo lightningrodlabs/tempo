@@ -64,6 +64,20 @@ export class Settings {
     })
   }
 
+  /**
+   * Follows the changes that this person's other windows make. The browser sends a `storage`
+   * event to every other window of the same origin. Returns the stop function.
+   */
+  watchOtherWindows(target: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>): () => void {
+    const onStorage = (e: Event) => {
+      const key = (e as StorageEvent).key
+      if (key === null || key === K_HIDDEN) this._hidden.set(this.readHidden())
+      if (key === null || key.startsWith(K_BUSY)) this._busyChanged.set(++this.count)
+    }
+    target.addEventListener('storage', onStorage)
+    return () => target.removeEventListener('storage', onStorage)
+  }
+
   toggleGroup(id: string) {
     this.toggle('groups', id)
   }

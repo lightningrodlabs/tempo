@@ -17,6 +17,8 @@ export class FakeTempo {
   updated: UpdateInput[] = [];
   deleted: ActionHash[] = [];
   notified: { peers: unknown[]; signal: TempoSignal }[] = [];
+  /** The items of each `announce`, which reaches every window on this node as a Saved signal. */
+  announced: Item[][] = [];
   private handlers: ((s: TempoSignal) => void)[] = [];
   private next = 10;
 
@@ -70,6 +72,11 @@ export class FakeTempo {
 
   async notify(peers: unknown[], signal: TempoSignal) {
     this.notified.push({ peers, signal });
+  }
+
+  async announce(items: Item[]) {
+    this.announced.push(items);
+    this.emit({ type: 'Saved', items });
   }
 
   onSignal(cb: (s: TempoSignal) => void) {

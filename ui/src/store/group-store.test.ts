@@ -817,3 +817,42 @@ describe('GroupStore writes of any kind', () => {
     expect(fake.notified.length).toBe(2);
   });
 });
+
+describe('GroupStore between windows', () => {
+  /** Two windows of one person: two stores on one node, both watching. */
+  function twoWindows() {
+    const fake = new FakeTempo();
+    const directory = { members: async () => [peer, fake.myPubKey], nickname: async () => undefined };
+    const a = new GroupStore(meta, fake.asClient(), directory);
+    const b = new GroupStore(meta, fake.asClient(), directory);
+    a.watch(() => []);
+    b.watch(() => []);
+    return { fake, a, b };
+  }
+
+  it('shows a write of one window in the other window at once, as confirmed', async () => {
+    const { fake, a, b } = twoWindows();
+    const created = await a.createEvent(ev('From A'), { edit: 'Anyone', people: [] });
+    expect(fake.announced).toHaveLength(1);
+    expect(titles(b)).toEqual(['From A']);
+    expect(get(b.items).get(b64(created.root))!.provisional).toBeFalsy();
+  });
+
+  it('shows a delete of one window in the other window', async () => {
+    const { a, b } = twoWindows();
+    const created = await a.createEvent(ev('Gone'), { edit: 'Anyone', people: [] });
+    await a.deleteEvent(currentItem(get(a.items), created));
+    expect(get(b.items).get(b64(created.root))?.deleted).toBe(true);
+  });
+
+  it('announces the writes of a batch once, at its end', async () => {
+    const { fake, a, b } = twoWindows();
+    await a.batch(async () => {
+      await a.createEvent(ev('One'), { edit: 'Anyone', people: [] });
+      await a.createEvent(ev('Two'), { edit: 'Anyone', people: [] });
+      expect(titles(b)).toEqual([]);
+    });
+    expect(fake.announced).toHaveLength(1);
+    expect(titles(b).sort()).toEqual(['One', 'Two']);
+  });
+});
