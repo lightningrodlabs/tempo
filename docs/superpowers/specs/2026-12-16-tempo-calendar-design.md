@@ -30,7 +30,7 @@ secondary screen.
 13. Live updates through signals.
 14. Moss assets: an event, and a calendar view (month, week, 4 days, day).
 15. Moss search.
-16. Assets attached to an event, as an embed or as a link. A Presence room
+16. Assets attached to an event, as links. A Presence room
     link is one such asset.
 17. One-time import and export of iCalendar (`.ics`) files.
 
@@ -257,8 +257,8 @@ A writer keeps fields that it does not know.
 - `rrule`: an iCalendar RRULE text. `exdates`: removed occurrences.
   `overrides`: a map from an occurrence start to changed fields, for "this
   occurrence only".
-- `assets`: a list of `{ wal, mode }`. `wal` is the WAL as Moss writes it in
-  text. `mode` is `embed` or `link`. Phase 4 writes `link` only.
+- `assets`: a list of `{ wal }`. `wal` is the WAL as Moss writes it in text.
+  Each entry is an object, so a later option such as an embed can join it.
 - `external`: a list of `{ name, contact }` for invited people outside Moss.
 - `reminders`: a list of minutes before the start. The default is `[10]`.
 - The invited Moss people are `Record.people`. The edit rule is `Record.edit`.
@@ -460,7 +460,7 @@ Find a time.
   where `view` is `month`, `week`, `3days` or `day`.
 - `getAssetInfo`, `search` and `searchAssets` in `ui/src/we.ts`.
 - A creatable named "Event".
-- Attached assets use the Moss asset picker and the Moss embed element.
+- Attached assets use the Moss `wal-strip` element and its asset picker.
 
 ### Moss links, search, attachments and files on screen
 

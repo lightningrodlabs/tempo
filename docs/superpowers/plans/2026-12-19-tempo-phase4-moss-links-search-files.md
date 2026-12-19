@@ -150,9 +150,9 @@
 **Interfaces:**
 - Consumes: `stringifyWal` and `deStringifyWal` from `@theweave/api`.
 - Produces:
-  - `EventContent.assets?: { wal: string; mode: 'embed' | 'link' }[]`, checked in `dropBadFields`.
+  - `EventContent.assets?: { wal: string }[]`, checked in `dropBadFields`.
   - `walsOf(e: EventContent): WAL[]`, skipping entries that do not decode.
-  - `withWals(e: EventContent, wals: WAL[]): EventContent`: keeps the `mode` of a WAL that was already there and gives a new one `link`. An empty list removes the field.
+  - `withWals(e: EventContent, wals: WAL[]): EventContent`: keeps any other fields of an entry that was already there. An empty list removes the field.
   - `duplicateOf` keeps `assets`.
 
 - [ ] **Step 1: Write the failing tests** for `walsOf`, `withWals` and the bad-field check. Another test shows that `serializeEvent` keeps `assets` from the previous JSON when the form content lacks them.
