@@ -7,6 +7,11 @@ export default mergeConfig(
   viteConfig,
   defineConfig({
     plugins: [svelteTesting()],
-    test: { include: ['src/**/*.test.ts'], setupFiles: ['src/test/dom-shims.ts'] },
+    test: {
+      include: ['src/**/*.test.ts'],
+      setupFiles: ['src/test/dom-shims.ts'],
+      // The published elements import their own files without the .js extension, which plain Node cannot load.
+      server: { deps: { inline: [/@theweave\/elements/] } },
+    },
   }),
 );
