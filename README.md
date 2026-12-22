@@ -63,3 +63,11 @@ npm test -w ui          # UI unit tests
 npm run build:tauri     # desktop installer
 npm run build:android   # Android APK/AAB
 ```
+
+## Release
+
+Tempo ships to the Moss Library as a `.webhapp` with a frozen hApp. `RELEASE.md` gives the steps.
+
+## License
+
+[Cryptographic Autonomy License version 1.0](LICENSE)
