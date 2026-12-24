@@ -5,8 +5,50 @@ html, body, #app {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
+/* Light unless Moss says dark. theme.ts sets the class and the theme colors. */
+:root {
+  color-scheme: light;
+}
+
+:root.sl-theme-dark {
+  color-scheme: dark;
+}
+
+/* Opaque, so the backdrop of Moss does not show through the tool. */
 body {
-  background: #f7f7fa;
+  background: var(--sl-color-neutral-0, #fff);
+  color: var(--sl-color-neutral-900, #18181b);
+}
+
+/* Shoelace draws the text of a primary button in neutral-0, which a theme sets to its surface color. */
+sl-button[variant='primary']::part(base) {
+  color: var(--tempo-text-on-accent, var(--sl-color-neutral-0, #fff));
+}
+
+/*
+ * Schedule-X has its own colors, light on `:root` and dark on `.is-dark`.
+ * Both read the Shoelace tokens here, so the calendar follows the Moss theme with the rest of the tool.
+ */
+:root,
+:root .is-dark {
+  --sx-color-primary: var(--sl-color-primary-600);
+  --sx-color-on-primary: var(--tempo-text-on-accent, var(--sl-color-neutral-0));
+  --sx-color-primary-container: var(--sl-color-primary-100);
+  --sx-color-on-primary-container: var(--sl-color-neutral-900);
+  --sx-color-surface: var(--sl-color-neutral-0);
+  --sx-color-surface-dim: var(--sl-color-neutral-0);
+  --sx-color-surface-bright: var(--sl-color-neutral-0);
+  --sx-color-on-surface: var(--sl-color-neutral-900);
+  --sx-color-surface-container: var(--sl-color-neutral-50);
+  --sx-color-surface-container-low: var(--sl-color-neutral-50);
+  --sx-color-surface-container-high: var(--sl-color-neutral-100);
+  --sx-color-background: var(--sl-color-neutral-0);
+  --sx-color-on-background: var(--sl-color-neutral-900);
+  --sx-color-outline: var(--sl-color-neutral-400);
+  --sx-color-outline-variant: var(--sl-color-neutral-200);
+  --sx-color-surface-tint: var(--sl-color-primary-600);
+  --sx-color-neutral: var(--sl-color-neutral-600);
+  --sx-color-neutral-variant: var(--sl-color-neutral-500);
 }
 
 #app {
@@ -42,7 +84,7 @@ body {
 
 .error {
   padding: 24px;
-  color: #b00020;
+  color: var(--sl-color-danger-600, #b00020);
 }
 
 :root {
@@ -51,4 +93,21 @@ body {
 
 sl-dialog::part(panel) {
   border-radius: var(--tempo-dialog-radius);
+}
+
+/*
+ * The Weave elements (pocket button, asset strip) read `--weave-color-*`. Moss sets those on
+ * the root element when its theme has colors, and they win. Without them, the elements take
+ * the Shoelace tokens, so they are dark when the tool is dark.
+ */
+:root {
+  --weave-color-surface: var(--sl-color-neutral-0);
+  --weave-color-surface-raised: var(--sl-panel-background-color);
+  --weave-color-surface-sunken: var(--sl-color-neutral-100);
+  --weave-color-text: var(--sl-color-neutral-900);
+  --weave-color-text-muted: var(--sl-color-neutral-600);
+  --weave-color-border: var(--sl-color-neutral-200);
+  --weave-color-border-strong: var(--sl-color-neutral-400);
+  --weave-color-accent: var(--sl-color-primary-600);
+  --weave-color-danger: var(--sl-color-danger-600);
 }

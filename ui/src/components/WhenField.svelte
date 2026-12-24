@@ -63,6 +63,6 @@
   }
   .note {
     font-size: 13px;
-    color: #555;
+    color: var(--sl-color-neutral-600, #555);
   }
 </style>

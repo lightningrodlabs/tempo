@@ -164,10 +164,10 @@
   }
   .note {
     font-size: 13px;
-    color: #555;
+    color: var(--sl-color-neutral-600, #555);
   }
   .error {
-    color: #b00020;
+    color: var(--sl-color-danger-600, #b00020);
   }
   .swatch {
     display: inline-block;
@@ -175,6 +175,6 @@
     height: 14px;
     border-radius: 3px;
     border: 1px solid rgba(128, 128, 128, 0.4);
-    background-color: white !important;
+    background-color: var(--sl-color-neutral-0, white) !important;
   }
 </style>
