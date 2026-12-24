@@ -10,6 +10,9 @@
   import '@holochain-open-dev/profiles/dist/elements/profile-prompt.js';
   import '@holochain-open-dev/profiles/dist/elements/create-profile.js';
   import '@shoelace-style/shoelace/dist/themes/light.css';
+  // Applies under the `sl-theme-dark` class, which theme.ts sets when Moss is drawn dark.
+  import '@shoelace-style/shoelace/dist/themes/dark.css';
+  import { applyHints } from './theme';
   import { ProfilesStore } from '@holochain-open-dev/profiles';
   import { CalendarStore } from './store/calendar-store';
   import { GroupStore } from './store/group-store';
@@ -45,6 +48,7 @@
   /** The last peer status Moss reported. */
   let peerStatus: Statuses | undefined;
   let stopPresence: (() => void) | undefined;
+  let stopHints: (() => void) | undefined;
   /** The device settings, shared by the CalendarStore and BusySync. */
   let settings: Settings | undefined;
   /** Stops the busy copy of the cross-group view. */
@@ -56,6 +60,7 @@
     stopBusy?.();
     stopNotifier?.();
     stopPresence?.();
+    stopHints?.();
   });
 
   /** In Moss: the calendar of this group, or of all groups in the cross-group view. */
@@ -81,6 +86,9 @@
 
       if (isWeaveContext()) {
         weaveClient = await WeaveClient.connect(appletServices);
+        // The tool follows the Moss theme, and each change of it.
+        applyHints(document.documentElement, weaveClient.getUiHints());
+        stopHints = weaveClient.onUiHintsChange((hints) => applyHints(document.documentElement, hints));
         const info = weaveClient.renderInfo;
         const view = info.type === 'applet-view' ? info.view : undefined;
         if (view?.type === 'creatable') {
@@ -301,6 +309,6 @@
     font-size: 18px;
   }
   .error-screen {
-    color: #b00020;
+    color: var(--sl-color-danger-600, #b00020);
   }
 </style>

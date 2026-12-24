@@ -83,6 +83,6 @@
     flex-wrap: wrap;
   }
   .error {
-    color: #b00020;
+    color: var(--sl-color-danger-600, #b00020);
   }
 </style>

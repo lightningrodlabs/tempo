@@ -308,7 +308,7 @@
     white-space: nowrap;
   }
   .status {
-    color: #555;
+    color: var(--sl-color-neutral-600, #555);
   }
   .summary {
     flex: 1;
@@ -329,18 +329,19 @@
     border: none;
     padding: 0;
     cursor: pointer;
-    color: #777;
+    color: var(--sl-color-neutral-500, #777);
     font-size: 13px;
   }
   .remove:hover {
-    color: #000;
+    color: var(--sl-color-neutral-900, #000);
   }
   .popup::part(popup) {
     z-index: var(--sl-z-index-dropdown);
   }
   .choices {
-    background: #fff;
-    border: 1px solid #ccc;
+    background: var(--sl-panel-background-color, #fff);
+    border: 1px solid var(--sl-color-neutral-300, #ccc);
+    color: var(--sl-color-neutral-900, #000);
     border-radius: 6px;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
     max-height: 16rem;
@@ -352,6 +353,6 @@
   }
   .choices li.active,
   .choices li:hover {
-    background: #eef3ff;
+    background: var(--tempo-hover, var(--sl-color-primary-100, #eef3ff));
   }
 </style>

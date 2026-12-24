@@ -312,9 +312,9 @@ export class GroupStore {
     return updated;
   }
 
-  /** Creates a record of `kind` with the rule Creator and no people. */
-  async createOther(kind: string, content: string, buckets: string[]): Promise<Item> {
-    const item = await this.client.createRecord({ kind, edit: 'Creator', people: [], content, buckets, related_to: [] });
+  /** Creates a record of `kind` with no people. The rule is Creator unless `edit` gives another. */
+  async createOther(kind: string, content: string, buckets: string[], edit: EditRule = 'Creator'): Promise<Item> {
+    const item = await this.client.createRecord({ kind, edit, people: [], content, buckets, related_to: [] });
     this.wrote(item);
     this.merge([item]);
     await this.tell(item);

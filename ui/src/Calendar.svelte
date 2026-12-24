@@ -45,10 +45,14 @@
   import { renderHour } from './event/hour-label';
   import type { WAL, WeaveClient } from '@theweave/api';
   import '@theweave/elements/dist/elements/wal-to-pocket.js';
+  import '@theweave/elements/dist/elements/wal-strip.js';
+  import { LINKS_BUCKET, linkItems, linksOf, saveLinks } from './moss/calendar-links';
+  import type { GroupStore } from './store/group-store';
   import { scheduleXView, viewName, viewWal, type Link } from './moss/links';
   import { latestOnly, linkedEvent, openAt, openGroupMain, pocketGroup, toolId, whenItem } from './moss/open';
   import GroupIcon from './components/GroupIcon.svelte';
   import { mossContext } from './contexts';
+  import { dark } from './theme';
 
   export let calendar: CalendarStore;
   /** In Moss: the client. The calendar then shows Moss elements. */
@@ -232,6 +236,26 @@
     const dna = pocketGroup(calendar.groups, calendar.settings.homeGroup(ids)).dnaHash();
     setPocket(dna.then((d) => viewWal(d, view, date.toString()))).catch(report);
   }
+  /** The group whose assets the toolbar strip shows: the group of the pocket link. */
+  let linksGroup: GroupStore | undefined;
+  let stopLinks = () => {};
+  function watchLinks() {
+    if (!weave) return;
+    const ids = calendar.groups.map((g) => g.meta.id);
+    const group = pocketGroup(calendar.groups, calendar.settings.homeGroup(ids));
+    if (group === linksGroup) return;
+    stopLinks();
+    linksGroup = group;
+    stopLinks = group.watch(() => [LINKS_BUCKET]);
+    group.refresh().catch(report);
+  }
+  $: $homeChanged, watchLinks();
+  $: linkStore = linksGroup?.items;
+  let strip: HTMLElement | undefined;
+  $: if (strip) Object.assign(strip, { wals: linksOf(linkItems($linkStore ?? new Map())), maxVisible: 3 });
+  function setLinks(e: Event) {
+    if (linksGroup) saveLinks(linksGroup, (e as CustomEvent<{ wals: WAL[] }>).detail.wals).catch(report);
+  }
   // The toolbar link belongs to the home group, so it follows a change of the home group.
   const homeChanged = calendar.settings.homeChanged;
   $: $homeChanged, updatePocket();
@@ -293,6 +317,8 @@
       createCurrentTimePlugin(),
     ],
   );
+  // The event colors follow the light or dark scheme of the Moss theme.
+  $: calendarApp.setTheme($dark ? 'dark' : 'light');
   sxState = (calendarApp as any).$app;
   // Our own hour labels, with a small AM or PM. Schedule-X uses its default locale, en-US.
   calendarApp._setCustomComponentFn('weekGridHour', (el, props) => renderHour(el, Number(props.hour), 'en-US'));
@@ -333,6 +359,7 @@
     clearInterval(redraw);
     resize?.disconnect();
     stopWatch();
+    stopLinks();
   });
 
   function onDuplicate(e: CustomEvent<EditorDraft>) {
@@ -428,7 +455,8 @@
   </sl-dropdown>
   <input type="file" accept=".ics,text/calendar" hidden bind:this={fileInput} on:change={onFile} />
   {#if weave && pocketWal}<wal-to-pocket wal={pocketWal} size="small"></wal-to-pocket>{/if}
-  <VisibilityBar {calendar} />
+  {#if weave && linksGroup}<wal-strip bind:this={strip} editable size="small" place="calendar" add-at="start" on:wals-change={setLinks}></wal-strip>{/if}
+  <span class="right"><VisibilityBar {calendar} /></span>
   {#if weave && merged}
     <sl-dropdown class="all-groups" placement="bottom-end">
       <sl-button slot="trigger" size="small" caret>Open group</sl-button>
@@ -476,7 +504,8 @@
     gap: 8px 16px;
     padding-bottom: 8px;
   }
-  .all-groups {
+  /* The filter and what follows it stay at the right edge, so they do not move when the strip grows. */
+  .right {
     margin-left: auto;
   }
   .prefix {

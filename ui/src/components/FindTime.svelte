@@ -231,7 +231,7 @@
     position: relative;
     height: 14px;
     font-size: 10px;
-    color: #777;
+    color: var(--sl-color-neutral-500, #777);
     margin-top: 4px;
   }
   .scale span {
@@ -241,7 +241,7 @@
   .track {
     position: relative;
     height: 22px;
-    background: #f2f2f2;
+    background: var(--sl-color-neutral-100, #f2f2f2);
     border-radius: 3px;
     overflow: hidden;
   }
@@ -249,14 +249,14 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    background: #888;
+    background: var(--sl-color-neutral-500, #888);
   }
   .bar.absolute {
-    background: #666;
+    background: var(--sl-color-neutral-600, #666);
   }
   .bar.tentative,
   .bar.prefer-not {
-    background: #666;
+    background: var(--sl-color-neutral-600, #666);
     opacity: 0.35;
   }
   .tracks {
@@ -273,14 +273,14 @@
     top: 0;
     bottom: 0;
     border: 2px solid var(--sl-color-primary-600, #0284c7);
-    background: rgb(2 132 199 / 0.1);
+    background: color-mix(in srgb, var(--sl-color-primary-600, #0284c7) 10%, transparent);
     border-radius: 3px;
     box-sizing: border-box;
     cursor: grab;
   }
   .marker.dragging {
     cursor: grabbing;
-    background: rgb(2 132 199 / 0.2);
+    background: color-mix(in srgb, var(--sl-color-primary-600, #0284c7) 20%, transparent);
   }
   .time {
     position: absolute;
@@ -290,7 +290,7 @@
     font-size: 11px;
     white-space: nowrap;
     background: var(--sl-color-primary-600, #0284c7);
-    color: white;
+    color: var(--tempo-text-on-accent, white);
     padding: 0 4px;
     border-radius: 3px;
     pointer-events: none;
@@ -306,6 +306,6 @@
   }
   .note {
     font-size: 13px;
-    color: #555;
+    color: var(--sl-color-neutral-600, #555);
   }
 </style>

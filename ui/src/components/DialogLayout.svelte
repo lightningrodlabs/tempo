@@ -44,7 +44,7 @@
     min-width: 0;
   }
   .details {
-    border-top: 1px solid #e3e3e8;
+    border-top: 1px solid var(--sl-color-neutral-200, #e3e3e8);
     padding-top: 12px;
   }
   /* A view with no location, description or tags. */
@@ -53,7 +53,7 @@
   }
   .right {
     gap: 16px;
-    border-left: 1px solid #e3e3e8;
+    border-left: 1px solid var(--sl-color-neutral-200, #e3e3e8);
     padding-left: 24px;
   }
   @container (max-width: 40rem) {
@@ -63,7 +63,7 @@
     .right {
       border-left: none;
       padding-left: 0;
-      border-top: 1px solid #e3e3e8;
+      border-top: 1px solid var(--sl-color-neutral-200, #e3e3e8);
       padding-top: 12px;
     }
   }
@@ -71,7 +71,7 @@
     display: block;
     margin-top: 16px;
     padding-top: 16px;
-    border-top: 1px solid #e3e3e8;
+    border-top: 1px solid var(--sl-color-neutral-200, #e3e3e8);
   }
   .more::part(base) {
     border: none;

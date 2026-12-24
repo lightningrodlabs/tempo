@@ -221,7 +221,7 @@
     margin-bottom: 6px;
   }
   .error {
-    color: #b00020;
+    color: var(--sl-color-danger-600, #b00020);
     margin: 6px 0;
   }
 </style>
