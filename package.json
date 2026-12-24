@@ -31,7 +31,7 @@
   "devDependencies": {
     "@holochain/hc-spin": "^0.700.2",
     "@tauri-apps/cli": "^2.13.1",
-    "@theweave/cli": "^0.16.0-rc.16",
+    "@theweave/cli": "^0.16.0-rc.17",
     "concurrently": "^8.2.2",
     "concurrently-repeat": "^0.0.1",
     "internal-ip-cli": "^2.0.0",
@@ -46,6 +46,6 @@
     "npm": ">=7.0.0"
   },
   "allowScripts": {
-    "@theweave/cli@0.16.0-rc.16": true
+    "@theweave/cli@0.16.0-rc.17": true
   }
 }
